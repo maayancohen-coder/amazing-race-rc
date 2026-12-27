@@ -1,0 +1,60 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:        # a trial build without a release
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Version
+        run: |
+          $version = python -c "import amazing_race; print(amazing_race.__version__)"
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "The tag is $env:GITHUB_REF_NAME, but the version in amazing_race/__init__.py is $version"
+          }
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - run: python -m pytest -q
+      - run: pyinstaller --noconfirm --log-level WARN packaging/AmazingRace.spec
+
+      - name: Build the installer
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          & $iscc /Q "/DAppVersion=$env:VERSION" packaging\installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+
+      - name: Install it and check the installed program
+        run: |
+          $setup = Start-Process dist\AmazingRace-Setup.exe "/VERYSILENT /SUPPRESSMSGBOXES /DIR=$env:RUNNER_TEMP\app" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer failed: $($setup.ExitCode)" }
+          $check = Start-Process "$env:RUNNER_TEMP\app\AmazingRace.exe" "--smoke-test $env:RUNNER_TEMP\result.txt" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\result.txt"
+          if ($check.ExitCode -ne 0) { throw "The installed program does not work" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AmazingRace-Setup
+          path: dist/AmazingRace-Setup.exe
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME dist/AmazingRace-Setup.exe --title "The Amazing Race $env:VERSION" --generate-notes

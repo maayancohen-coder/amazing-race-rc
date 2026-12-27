@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# The build script of the app is ours, not generated
+!packaging/*.spec

@@ -17,10 +17,10 @@ testing and small fixes only.
 **M0 Setup**
 - [x] 1. Add the documents and the driver API
 - [x] 2. Copy the simulator and the driving code from Ex4 (list in ARCHITECTURE.md), with their tests
-- [ ] 3. GitHub Actions: run the tests on every push
+- [x] 3. GitHub Actions: run the tests on every push
 
 **M1 First installer**
-- [ ] 4. Minimal PySide6 window: name, version, a picture of a track
+- [x] 4. Minimal PySide6 window: name, version, a picture of a track
 - [ ] 5. PyInstaller + Inno Setup; GitHub Actions builds `AmazingRace-Setup.exe` from a tag
 - [ ] 6. Check in the installed app that a driver file from outside can be loaded, with the whole standard library
 

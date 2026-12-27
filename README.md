@@ -3,9 +3,14 @@
 I2SE final project. A desktop app that anyone can download and install. Load your own driving
 algorithm, choose a track, and let it race against the clock or against another algorithm.
 
-> **Status:** in development. Planned first release: `v1.0.0`. Progress: [docs/PLAN.md](docs/PLAN.md).
+> **Status:** in development, planned for `v1.0.0`. Progress: [docs/PLAN.md](docs/PLAN.md).
+>
+> **Works now:** choose a track, load a driver file, and see what it answers on the start line (or which line has an error).
+> **Next:** two cars in a race, YOLO detection of the other car, race and results screens.
 
-## What It Does
+![The first window: a track from above, the camera of the car, and a loaded driver](docs/images/window.png)
+
+## What It Will Do in v1.0.0
 
 - **Load your algorithm** – one Python file that gets the camera picture and returns Wheel and Speed.
 - **Choose a track** – ready-made tracks in several colors, or your own.
@@ -50,7 +55,7 @@ py -3.13 -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 python -m pytest
-python -m amazing_race          # from milestone M1
+python -m amazing_race
 ```
 
 ## Documents

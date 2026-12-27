@@ -1,0 +1,80 @@
+"""#36: red signs on the mat are not track lines; real-car acceleration is gentler; run summary fields."""
+
+
+import cv2
+import numpy as np
+
+from amazing_race.driving.controller import Controller, ControllerConfig
+from amazing_race.driving.lane_detector import LaneDetector, LaneResult
+from amazing_race.driving.profile import profile_config
+
+PINK = (160, 115, 215)          # BGR of the real mat (measured, run 21:23)
+
+
+def mat_with_sign(sign=True):
+    frame = np.full((360, 640, 3), PINK, np.uint8)
+    if sign:                    # red disc with a black ring and a black arrow, like the start sign
+        cv2.circle(frame, (200, 300), 45, (20, 20, 20), 6)
+        cv2.circle(frame, (200, 300), 40, (40, 20, 190), -1)
+        cv2.circle(frame, (200, 300), 20, (230, 230, 240), -1)
+        cv2.line(frame, (185, 300), (215, 300), (20, 20, 20), 5)
+    return frame
+
+
+def test_red_sign_gives_no_line_pieces():
+    with_sign = LaneDetector().detect(mat_with_sign())
+    assert with_sign.dashes == [] and not with_sign.found
+
+
+def test_line_pixels_around_a_red_sign_are_dropped():
+    frame = mat_with_sign()
+    mask = np.full(frame.shape[:2], 255, np.uint8)
+    out = LaneDetector()._drop_red_markers(frame, mask)
+    assert out[300, 155] == 0 and out[300, 175] == 0     # the black ring and the red disc
+    assert out[300, 500] == 255 and out[50, 600] == 255   # elsewhere untouched
+    plain = mat_with_sign(sign=False)
+    assert (LaneDetector()._drop_red_markers(plain, mask) == mask).all()     # pink alone is not red
+
+
+def test_real_car_accelerates_gently():
+    cfg = profile_config()
+    assert cfg.accel_per_second == 25.0
+    ctl = Controller(cfg)
+    straight = LaneResult(found=True, confidence=1.0, source="dashes", dashes=[(0, 0)] * 5)
+    speeds = [ctl.step(straight, 1 / 25).speed for _ in range(25)]
+    assert speeds[12] < 20                           # 0.5 s: not yet at full speed (21:23 went 26 -> 33 in 0.15 s)
+
+
+def mat_with_box(dash_on_mat=True):
+    """Pink mat, a white box standing on it (the dark foot at its lower edge), and a middle-line dash."""
+    frame = np.full((360, 640, 3), PINK, np.uint8)
+    cv2.rectangle(frame, (380, 150), (560, 245), (225, 225, 230), -1)          # the box
+    cv2.rectangle(frame, (440, 238), (470, 250), (25, 25, 25), -1)             # its dark foot
+    if dash_on_mat:
+        cv2.rectangle(frame, (150, 300), (175, 318), (25, 25, 25), -1)
+    return frame
+
+
+def test_on_road_keeps_a_dash_on_the_mat_and_drops_the_foot_of_a_box():
+    # #38: run 22:19, 8.3-11.2 s - the car turned to the foot of a box at the end of the mat
+    from amazing_race.driving.lane_detector import DetectorConfig
+    frame = mat_with_box()
+    det = LaneDetector()
+    lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
+    road = np.array(lab[340, 50], np.float32)
+    distance = det._color_distance(lab, road)
+    mask = (distance > 40).astype(np.uint8)
+    mask[150:245, 380:560] = 0                         # the box face itself is not a line
+    assert det._on_road(distance, mask, 150, 300, 26, 19)          # the dash: mat above and below
+    assert not det._on_road(distance, mask, 440, 238, 31, 13)      # the foot: the box above it
+    assert DetectorConfig().on_road_check
+
+
+def test_derivative_spike_is_bounded():
+    ctl = Controller(ControllerConfig(mode="center"))
+    lane = lambda la, off: LaneResult(found=True, confidence=1.0, source="dashes", dashes=[(0, 0)] * 4,
+                                      lookahead=la, offset=off, far=la)
+    for _ in range(10):
+        ctl.step(lane(0.6, 0.4), 1 / 25)
+    cmd = ctl.step(lane(0.16, -0.5), 0.016)          # a burst frame 16 ms later with a jumpy reading
+    assert cmd.wheel > 30                              # was full left (0) before #38

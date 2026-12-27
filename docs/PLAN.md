@@ -1,0 +1,57 @@
+# Plan: Monday 28 December 2026 to Saturday 2 January 2027
+
+Most of the weekend is work time, so **everything must work by Thursday night**. Friday and Saturday are for
+testing and small fixes only.
+
+| Day | Milestone | Done when |
+|---|---|---|
+| Mon 28.12 | **M0 Setup** + **M1 First installer** | Ex4 code runs here and its tests pass. A window that opens is published as release `v0.1.0`, and it was installed on a second computer |
+| Tue 29.12 | **M2 Two cars, loaded drivers** | Two driver files, each in its own process, race on one track. Laps, contact and the winner work, with tests |
+| Wed 30.12 | **M3 YOLO** | The model passes NFR-4 and NFR-5, both cars see each other, and the built-in driver reacts |
+| Thu 31.12 | **M4 The app** | Choose drivers, track and race; race screen; results. Release `v0.9.0` |
+| Fri 1.1 | Trial | A student who did not work on it installs it and races. Write down what was not clear |
+| Sat 2.1 | **M5 v1.0.0** | Fixes from the trial, README with pictures, release `v1.0.0` |
+
+## Tasks (one GitHub issue each)
+
+**M0 Setup**
+- [x] 1. Add the documents and the driver API
+- [x] 2. Copy the simulator and the driving code from Ex4 (list in ARCHITECTURE.md), with their tests
+- [ ] 3. GitHub Actions: run the tests on every push
+
+**M1 First installer**
+- [ ] 4. Minimal PySide6 window: name, version, a picture of a track
+- [ ] 5. PyInstaller + Inno Setup; GitHub Actions builds `AmazingRace-Setup.exe` from a tag
+- [ ] 6. Check in the installed app that a driver file from outside can be loaded, with the whole standard library
+
+**M2 Two cars, loaded drivers**
+- [ ] 7. `World`: one track, two cars, one clock, parallel rendering
+- [ ] 8. The opponent in the camera picture: car-shaped body, right direction, right delay
+- [ ] 9. Driver process: load, check, 40 ms limit, crash, no answer
+- [ ] 10. Race rules: laps, contact, penalty, put back, two heats, winner
+- [ ] 11. Built-in driver 1: the Ex4 lane follower
+
+**M3 YOLO**
+- [ ] 12. Measure the speed of a small YOLO model in ONNX Runtime on the laptop
+- [ ] 13. Script that makes labeled pictures from the simulator
+- [ ] 14. Train, export to ONNX, evaluate on tracks that were not in the training
+- [ ] 15. Detections in the observation, box on the video
+- [ ] 16. Built-in driver 2: slows down behind the opponent, overtakes when there is room
+
+**M4 The app**
+- [ ] 17. Start screen: drivers, track, colors, race type
+- [ ] 18. Race screen: two cameras, map, lap times, countdown
+- [ ] 19. Results screen
+- [ ] 20. Three more tracks (Ex4 has 5, the requirement is 8)
+
+**M5 Release**
+- [ ] 21. Trial with a new user, fixes
+- [ ] 22. README with pictures, short demo video, `v1.0.0`
+
+## If Time Runs Out, Cut in This Order
+1. Saving and watching races again (FR-36), fast races without video (FR-40)
+2. Loading tracks and driver folders (FR-19, FR-6)
+3. Overtaking: driver 2 only slows down and follows
+4. Tracks number 6 to 8
+
+Never cut: the installer, loading a driver, two cars, YOLO, a correct winner.

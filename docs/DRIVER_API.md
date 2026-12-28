@@ -37,7 +37,8 @@ mean that the car is closer.
 - An error in your code, or no answer for 2 seconds: your car is out of the heat (DNF).
 - YOLO can miss the other car or see one that is not there. Do not trust a single frame.
 - The camera picture is a little old, as on the real car. The car has already moved since then.
-- In the installed app you can import the Python standard library, `numpy`, `cv2` and `onnxruntime`.
-  Other packages are not available.
+- In the installed app you can import the Python standard library (without `tkinter`), `numpy`, `cv2` and
+  `onnxruntime`. Other packages are not available. Files next to your driver can be imported too.
+- `print()` works when you run from the source code. The installed app has no console, so nothing is shown.
 - Your driver runs in a separate process. This protects the race from errors; it does **not** protect the
   computer from harmful code. Load only drivers you trust.

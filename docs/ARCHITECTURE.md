@@ -34,6 +34,7 @@
 | YOLO runs in the app, not in the drivers | Both sides get the same detection, and a beginner needs no model |
 | ONNX Runtime inside the app, Ultralytics only for training | The installer does not need PyTorch, which is very large |
 | PySide6 for the window | A real desktop window with file dialogs, and PyInstaller supports it |
+| The installer is tested by installing it | GitHub Actions installs `AmazingRace-Setup.exe` and runs `AmazingRace.exe --smoke-test`, which loads two drivers. A release is published only if this works |
 | `opencv-python-headless` | The normal OpenCV package brings its own window library, which can collide with PySide6 |
 | PyInstaller (folder) + Inno Setup | One `Setup.exe`, starts faster than a single-file program |
 | Reuse the simulator of Ex4 | It was measured against the real car and has tests |

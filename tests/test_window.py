@@ -30,7 +30,9 @@ def wait_for_check(window):
 
 def test_shows_the_version_and_a_track(window):
     assert __version__ in window.windowTitle()
-    window.tracks.setCurrentText("oval")
+    window.tracks.setCurrentIndex(window.tracks.findData("mountain"))
+    assert "Expert" in window.tracks.currentText()
+    assert "3 hills" in window.track_facts.text() and "4 obstacles" in window.track_facts.text()
     assert not window.map_view.pixmap().isNull() and not window.camera_view.pixmap().isNull()
 
 

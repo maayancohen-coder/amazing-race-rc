@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 
 from amazing_race.sim.config import CameraConfig
+from amazing_race.sim.terrain import FARTHEST, HillView
 
 MAX_THETA = math.radians(100)        # ignore rays more than 100 deg off the optical axis
 PANORAMA_TOP = math.radians(60)      # elevation shown at the top of the background
@@ -110,6 +111,7 @@ class FisheyeCamera:
         # darker image corners, like a cheap wide-angle lens
         vignette = 1.0 - 0.35 * np.clip(r / r.max(), 0, 1) ** 2
         self.vignette = cv2.merge([vignette.astype(np.float32)] * 3)
+        self._hill_view = None                 # made when the first track with hills is drawn
         self._noise = {}                       # noise strength -> a big picture of noise (add_noise)
         self._ground = self.ground_mask.astype(np.uint8)
         self._background = (~self.outside_lens).astype(np.uint8)
@@ -153,12 +155,15 @@ class FisheyeCamera:
         v = self.cy + r * np.sin(phi)
         return u, v, theta < math.radians(95)
 
-    def draw_boxes(self, frame, boxes):
+    def draw_boxes(self, frame, boxes, slope: float = 0.0):
         """Draw upright boxes (obstacles) on the frame.
 
-        boxes: list of (fwd, left, size, color) in the car frame. Farther boxes are drawn first.
+        boxes: list of (fwd, left, size, color) or (fwd, left, size, color, foot) in the car frame, foot = how much
+        higher the box stands than the car [m]. slope: the car itself points up a hill [rad]. Farther boxes first.
         """
-        for fwd, left, size, color in sorted(boxes, key=lambda b: -math.hypot(b[0], b[1])):
+        a, b = math.cos(slope), math.sin(slope)
+        for fwd, left, size, color, *foot in sorted(boxes, key=lambda box: -math.hypot(box[0], box[1])):
+            foot = foot[0] if foot else 0.0
             if fwd - size / 2 <= self.cfg.forward_offset + 0.005:
                 continue  # behind or touching the camera
             h = size
@@ -167,8 +172,8 @@ class FisheyeCamera:
                              [fwd + half, left + half], [fwd + half, left - half]])
             faces = []
             for i in range(4):
-                a, b = base[i], base[(i + 1) % 4]
-                quad = np.array([[a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], h], [a[0], a[1], h]])
+                p, q = base[i], base[(i + 1) % 4]
+                quad = np.array([[p[0], p[1], 0], [q[0], q[1], 0], [q[0], q[1], h], [p[0], p[1], h]])
                 center = quad[:, :2].mean(axis=0)
                 faces.append((np.hypot(*center), quad, 0.75 + 0.25 * (i % 2)))
             faces.append((0.0, np.column_stack([base, np.full(4, h)]), 1.0))  # top
@@ -176,11 +181,12 @@ class FisheyeCamera:
                 # subdivide edges so straight 3D edges bend like a fisheye lens bends them
                 pts = []
                 for i in range(4):
-                    a, b = quad[i], quad[(i + 1) % 4]
+                    p, q = quad[i], quad[(i + 1) % 4]
                     for t in np.linspace(0, 1, 6, endpoint=False):
-                        pts.append(a + (b - a) * t)
+                        pts.append(p + (q - p) * t)
                 pts = np.array(pts)
-                u, v, ok = self.project(pts[:, 0], pts[:, 1], pts[:, 2])
+                up = pts[:, 2] + foot
+                u, v, ok = self.project(pts[:, 0] * a + up * b, pts[:, 1], up * a - pts[:, 0] * b)
                 if not ok.all():
                     continue
                 poly = np.round(np.column_stack([u, v]) * 16).astype(np.int32)
@@ -199,16 +205,44 @@ class FisheyeCamera:
         ground = cv2.remap(texture, map_x, map_y, cv2.INTER_LINEAR,
                            borderMode=cv2.BORDER_CONSTANT, borderValue=floor_color)
 
-        ph, pw = self.panorama.shape[:2]
-        world_az = np.mod(-(heading + self.azimuth), 2 * math.pi)
-        pano_x = (world_az / (2 * math.pi) * pw).astype(np.float32)
-        pano_y = ((PANORAMA_TOP - self.elevation) / (PANORAMA_TOP - PANORAMA_BOTTOM) * ph).astype(np.float32)
-        background = cv2.remap(self.panorama, pano_x, pano_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)
-
         frame = np.zeros_like(ground)
-        cv2.copyTo(background, self._background, frame)
+        cv2.copyTo(self._room_picture(heading), self._background, frame)
         cv2.copyTo(ground, self._ground, frame)
         return frame if noise_std <= 0 else self.add_noise(frame, noise_std)
+
+    def _room_picture(self, heading, slope: float = 0.0, rows: int = None):
+        """The room around the track, as every pixel sees it. slope: the car points up a hill [rad]. rows: only the
+        first rows of the picture."""
+        ph, pw = self.panorama.shape[:2]
+        azimuth, elevation = self.azimuth[:rows], self.elevation[:rows]
+        world_az = np.mod(-(heading + azimuth), 2 * math.pi)
+        pano_x = (world_az / (2 * math.pi) * pw).astype(np.float32)
+        elevation = elevation + slope * np.cos(azimuth) if slope else elevation
+        pano_y = ((PANORAMA_TOP - elevation) / (PANORAMA_TOP - PANORAMA_BOTTOM) * ph).astype(np.float32)
+        return cv2.remap(self.panorama, pano_x, pano_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)
+
+    def render_hills(self, texture, origin, floor_color, terrain, x, y, heading, boxes=()):
+        """Like render(), on a track with hills, without noise. boxes: the obstacles, as in draw_boxes."""
+        if self._hill_view is None:
+            self._hill_view = HillView(self)
+        view, (x0, y1, ppm) = self._hill_view, origin
+        inverse, dx, dy, eye, slope = view.look(terrain, x, y, heading)
+        distance = cv2.divide(1.0, cv2.max(inverse, 1 / FARTHEST))
+        map_x = cv2.multiply(distance, dx, scale=ppm) + float((eye[0] - x0) * ppm)
+        map_y = cv2.multiply(distance, dy, scale=-ppm) + float((y1 - eye[1]) * ppm)
+        ground = cv2.remap(texture, map_x, map_y, cv2.INTER_LINEAR,
+                           borderMode=cv2.BORDER_CONSTANT, borderValue=floor_color)
+        mask = ((inverse > 1 / FARTHEST) & view.seen[view.top:]).astype(np.uint8)
+        frame = np.zeros((self.cfg.height, self.cfg.width, 3), np.uint8)
+        n = view.room_rows
+        cv2.copyTo(self._room_picture(heading, slope, n), self._background[:n], frame[:n])
+        cv2.copyTo(ground, mask, frame[view.top:])
+        for box in sorted(boxes, key=lambda b: -math.hypot(b[0], b[1])):
+            self.draw_boxes(frame, [box], slope)
+            # the top of a hill that is nearer than the box hides it
+            near = max(math.hypot(box[0] - self.cfg.forward_offset, box[1]) - box[2], 0.05)
+            cv2.copyTo(ground, mask & (inverse > 1 / near).astype(np.uint8), frame[view.top:])
+        return frame
 
     NOISE_MARGIN = 128               # [px] how far the noise picture is moved between frames
 

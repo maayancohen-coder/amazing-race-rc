@@ -19,7 +19,8 @@ from amazing_race.sim.camera import FisheyeCamera
 from amazing_race.sim.car import Car
 from amazing_race.sim.config import SimConfig
 from amazing_race.sim.room import Room
-from amazing_race.sim.track import STYLES, Track
+from amazing_race.sim.terrain import Terrain
+from amazing_race.sim.track import OBSTACLES_FROM_LEVEL, STYLES, Track
 from amazing_race.sim.violations import ViolationMonitor
 
 
@@ -50,11 +51,13 @@ class SimState:
 class Simulator:
     """The world of one race: track, car, camera, video delay, laps and violations."""
 
-    def __init__(self, track: str = "oval", style: str = "white", obstacles: bool = False,
+    def __init__(self, track: str = "oval", style: str = "white", obstacles: bool = None,
                  config: SimConfig = None):
-        """Load the track and paint it in the chosen style."""
+        """Load the track and paint it in the chosen style. obstacles: None = as the level of the track says."""
         self.cfg = config or SimConfig()
         self.track = Track.load(track)
+        if obstacles is None:
+            obstacles = self.track.level >= OBSTACLES_FROM_LEVEL
         if not obstacles:
             self.track.obstacles = []
         self.style = style
@@ -67,6 +70,9 @@ class Simulator:
             self.texture = self.texture[:h // 4 * 4, :w // 4 * 4]
             self._textures = (self.texture, cv2.resize(self.texture, (w // 4, h // 4), interpolation=cv2.INTER_AREA))
             self.room = Room(self.track.mat) if self.cfg.room else None
+        self.terrain = Terrain(self.track) if self.track.hills else None
+        if self.terrain and (self.realistic or self.cfg.car.measured):
+            raise ValueError("The real car was never measured on a hill: tracks with hills need the ideal car")
         self._rng = np.random.default_rng(self.cfg.seed)
         self._minimap = None
         self.reset()
@@ -80,6 +86,7 @@ class Simulator:
         self.violations = ViolationMonitor()
         self._last_good = 0
         self._index = 0
+        self._blocked = False        # an obstacle stopped the car in this step
         self._passed_half = False
         self._frames = deque()       # (time, frame) for the video delay
         self._poses = deque([(-1.0, x, y, heading, 0.0)])     # realistic: (time, x, y, heading, yaw rate)
@@ -160,7 +167,7 @@ class Simulator:
             if dt > timeout:                # no picture, no new command: the car stops by itself
                 car = self.car.step(wheel, 0.0, dt - timeout, on_step)
         else:
-            car = self.car.step(wheel, speed, dt)
+            car = self._drive(wheel, speed, dt)
         st.time += dt
         st.lap_time += dt
         st.frame += 1
@@ -180,8 +187,8 @@ class Simulator:
             st.departures += 1
         st.lane_departure = outside
 
-        hit = any(math.hypot(car.x - ob.x, car.y - ob.y) < ob.size / 2 + self.cfg.car.width / 2
-                  for ob in self.track.obstacles)
+        # one contact lasts until the car is really away from the obstacle, or pushing it would count again and again
+        hit = self._blocked or self._touches(car.x, car.y, car.heading, self.AWAY if st.collision else 0.0)
         if hit and not st.collision:
             st.collisions += 1
         st.collision = hit
@@ -193,6 +200,29 @@ class Simulator:
         if self.cfg.rescue_after:
             self._rescue(dt, pos)
         return self._picture(), st
+
+    BODY = (0.0, 0.03, 0.06)         # the car as three circles, this far in front of the rear axle [m]
+
+    AWAY = 0.01                      # [m]
+
+    def _touches(self, x, y, heading, margin: float = 0.0) -> bool:
+        """A car at this place would touch an obstacle, or be closer to it than `margin`."""
+        c, s = math.cos(heading), math.sin(heading)
+        return any(math.hypot(x + d * c - ob.x, y + d * s - ob.y) < (ob.size + self.cfg.car.width) / 2 + margin
+                   for ob in self.track.obstacles for d in self.BODY)
+
+    def _drive(self, wheel, speed, dt):
+        """Move the ideal car: hills change its speed, and an obstacle stops it (it can still drive back)."""
+        car = self.car.state
+        before = car.x, car.y, car.heading
+        was_free = not self._touches(*before)
+        grade = self.terrain.grade(*before) if self.terrain else 0.0
+        self.car.step(wheel, speed, dt, grade=grade)
+        self._blocked = was_free and self._touches(car.x, car.y, car.heading)
+        if self._blocked:
+            car.x, car.y, car.heading = before
+            car.speed = 0.0
+        return car
 
     RESCUE_AHEAD = 0.15              # [m]
 
@@ -212,7 +242,10 @@ class Simulator:
         if self._off_time < self.cfg.rescue_after:
             return
         # a little further along the road, or it would fail again at the same place forever
-        i = (self._last_good + int(self.RESCUE_AHEAD / self.track.SPACING)) % len(self.track.centerline)
+        n = len(self.track.centerline)
+        i = (self._last_good + int(self.RESCUE_AHEAD / self.track.SPACING)) % n
+        while self._touches(*self.track.centerline[i], self.track.heading[i]):
+            i = (i + 1) % n                 # not into an obstacle
         x, y = self.track.centerline[i]
         car = self.car.state
         car.x, car.y, car.heading, car.speed = float(x), float(y), float(self.track.heading[i]), 0.0
@@ -239,27 +272,45 @@ class Simulator:
     def _boxes(self, x, y, heading):
         """The obstacles in the car's frame, for FisheyeCamera.draw_boxes."""
         c, s = math.cos(heading), math.sin(heading)
-        return [((ob.x - x) * c + (ob.y - y) * s, -(ob.x - x) * s + (ob.y - y) * c, ob.size, ob.color)
-                for ob in self.track.obstacles]
+        height = self.terrain.height_at if self.terrain else lambda *_: 0.0
+        return [((ob.x - x) * c + (ob.y - y) * s, -(ob.x - x) * s + (ob.y - y) * c, ob.size, ob.color,
+                 height(ob.x, ob.y) - height(x, y)) for ob in self.track.obstacles]
 
     def render(self, noise: bool = True):
         """The camera picture at the car's position now."""
         st = self.state
-        frame = self.camera.render(self.texture, self.origin, self.floor_color,
-                                   st.x, st.y, st.heading, noise_std=0.0)
-        if self.track.obstacles:
-            self.camera.draw_boxes(frame, self._boxes(st.x, st.y, st.heading))
+        boxes = self._boxes(st.x, st.y, st.heading)
+        if self.terrain:
+            frame = self.camera.render_hills(self.texture, self.origin, self.floor_color, self.terrain,
+                                             st.x, st.y, st.heading, boxes)
+        else:
+            frame = self.camera.render(self.texture, self.origin, self.floor_color,
+                                       st.x, st.y, st.heading, noise_std=0.0)
+            self.camera.draw_boxes(frame, boxes)
         if noise:
             frame = self.camera.add_noise(frame)
         return frame
+
+    HILL_COLOR = (0, 140, 255)       # BGR
+
+    def _color_hills(self, picture, scale):
+        """Hills are orange on the map: the higher, the stronger."""
+        if self.terrain is None:
+            return picture
+        x0, y1, ppm = self.origin
+        h, w = picture.shape[:2]
+        x, y = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+        height = self.terrain.heights(x / float(ppm * scale) + float(x0), float(y1) - y / float(ppm * scale))
+        strength = (0.6 * height / self.terrain.height.max())[..., None]
+        return (picture * (1 - strength) + np.array(self.HILL_COLOR) * strength).astype(np.uint8)
 
     def render_topdown(self, size: int = 300):
         """Small map of the whole track with the car's position (for debugging and telemetry)."""
         if self._minimap is None:
             h, w = self.texture.shape[:2]
             scale = size / max(h, w)
-            self._minimap = (cv2.resize(self.texture, (int(w * scale), int(h * scale)),
-                                        interpolation=cv2.INTER_AREA), scale)
+            small = cv2.resize(self.texture, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
+            self._minimap = (self._color_hills(small, scale), scale)
         img, scale = self._minimap
         img = img.copy()
         x0, y1, ppm = self.origin

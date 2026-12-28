@@ -14,6 +14,7 @@ import cv2
 import numpy as np
 
 from amazing_race.sim.config import RenderConfig
+from amazing_race.sim.terrain import height_profile
 
 TRACKS_DIR = Path(__file__).parent / "tracks"
 
@@ -74,6 +75,10 @@ STYLES = {
 }
 
 
+LEVELS = {1: "Easy", 2: "Medium", 3: "Hard", 4: "Expert"}
+OBSTACLES_FROM_LEVEL = 3          # easier tracks can have obstacles in their file, but they are not used
+
+
 @dataclass
 class Obstacle:
     """A box on the track: its place, size [m] and color."""
@@ -128,10 +133,12 @@ class Track:
 
     SPACING = 0.005  # distance between centerline samples [m]
 
-    def __init__(self, name: str, width: float, control_points, obstacles=None):
+    def __init__(self, name: str, width: float, control_points, obstacles=None, hills=None, level: int = 1):
         """`control_points` are joined by a smooth closed curve, sampled every SPACING meters."""
         self.name = name
         self.width = width
+        self.level = level                          # one of LEVELS
+        self.hills = list(hills or [])              # at (part of the lap), length [m], height [m] (sim/terrain.py)
         self.board, self.best_style, self.paint, self.photo, self.half_widths = None, None, {}, None, None
         pts = np.asarray(control_points, dtype=float)
         self.centerline = _resample_closed(_catmull_rom_closed(pts), self.SPACING)
@@ -159,7 +166,8 @@ class Track:
         if not path.suffix:
             path = TRACKS_DIR / f"{name}.json"
         data = json.loads(path.read_text(encoding="utf-8"))
-        track = cls(data["name"], data["width"], data["points"], data.get("obstacles"))
+        track = cls(data["name"], data["width"], data["points"], data.get("obstacles"),
+                    data.get("hills"), data.get("level", 1))
         track.points = data["points"]
         track.board = data.get("mat")               # the board the track is drawn on: x0, y0, x1, y1 [m]
         track.best_style = data.get("style")        # the colors that belong to this track
@@ -176,6 +184,23 @@ class Track:
     def available() -> list:
         """The names of all the tracks in sim/tracks."""
         return sorted(p.stem for p in TRACKS_DIR.glob("*.json"))
+
+    @classmethod
+    def by_level(cls) -> dict:
+        """{level: [names]}, from easy to hard."""
+        levels = {level: [] for level in LEVELS}
+        for name in cls.available():
+            data = json.loads((TRACKS_DIR / f"{name}.json").read_text(encoding="utf-8"))
+            levels[data.get("level", 1)].append(name)
+        return levels
+
+    @property
+    def steepest(self) -> float:
+        """The steepest place of the road: 0.08 = 8 cm on every meter."""
+        if not self.hills:
+            return 0.0
+        height = height_profile(len(self.centerline), self.SPACING, self.hills)
+        return float(np.abs(np.roll(height, -1) - height).max() / self.SPACING)
 
     def save(self, path=None, points=None, obstacles=None) -> Path:
         """Save the track as JSON (by default in sim/tracks/<name>.json)."""
@@ -241,6 +266,8 @@ class Track:
     MIN_RADIUS = 0.20       # tightest curve allowed [m]; tighter folds the inner boundary over itself
     MIN_CLEARANCE = 0.45    # distance between two parts of the track [m]; closer and the lines touch
     MIN_LENGTH = 2.0        # shortest track [m]
+    MAX_GRADE = 0.08        # steepest hill: 8 cm up on 1 m. The car needs Speed 16 % only to stand still on it
+    MIN_PASSAGE = 0.10      # room for the 4 cm wide car between an obstacle and a boundary line [m]
 
     @classmethod
     def validate_points(cls, points, width: float = 0.30) -> list:

@@ -24,6 +24,10 @@ testing and small fixes only.
 - [ ] 5. PyInstaller + Inno Setup; GitHub Actions builds `AmazingRace-Setup.exe` from a tag
 - [ ] 6. Check in the installed app that a driver file from outside can be loaded, with the whole standard library
 
+**Tracks with levels** (added on 28.12)
+- [x] 23. Levels, hills (up to 8 %) and obstacles; four new tracks: hill, two hills, slalom, mountain
+- [ ] 24. A built-in driver that goes around obstacles (with task 16)
+
 **M2 Two cars, loaded drivers**
 - [ ] 7. `World`: one track, two cars, one clock, parallel rendering
 - [ ] 8. The opponent in the camera picture: car-shaped body, right direction, right delay
@@ -42,7 +46,7 @@ testing and small fixes only.
 - [ ] 17. Start screen: drivers, track, colors, race type
 - [ ] 18. Race screen: two cameras, map, lap times, countdown
 - [ ] 19. Results screen
-- [ ] 20. Three more tracks (Ex4 has 5, the requirement is 8)
+- [x] 20. Three more tracks (now there are 9, the requirement is 8)
 
 **M5 Release**
 - [ ] 21. Trial with a new user, fixes
@@ -52,6 +56,6 @@ testing and small fixes only.
 1. Saving and watching races again (FR-36), fast races without video (FR-40)
 2. Loading tracks and driver folders (FR-19, FR-6)
 3. Overtaking: driver 2 only slows down and follows
-4. Tracks number 6 to 8
+4. Going around obstacles in the built-in driver: it only stops in front of them
 
 Never cut: the installer, loading a driver, two cars, YOLO, a correct winner.

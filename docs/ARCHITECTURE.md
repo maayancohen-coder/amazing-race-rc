@@ -39,6 +39,17 @@
 | PyInstaller (folder) + Inno Setup | One `Setup.exe`, starts faster than a single-file program |
 | Reuse the simulator of Ex4 | It was measured against the real car and has tests |
 
+## Hills
+
+`sim/terrain.py` keeps a height map of the track. The ideal car gets the pull of gravity from it, and the camera follows the
+rays of its pixels until they meet the ground, so the top of a hill hides what is behind it. On flat ground this gives
+the same picture as the flat camera of Ex4 (checked by a test). Flat tracks still use the flat camera.
+
+| One car, 2-core test machine | Time for a frame |
+|---|---|
+| Flat track | about 7 ms |
+| Track with hills and obstacles | about 13 ms |
+
 ## Checked Before Writing This Document (2026-12-28)
 
 | Question | Result |

@@ -4,6 +4,7 @@
 | Version | Date | Description |
 |---|---|---|
 | 0.1 | 2026-12-28 | First draft, after the meeting with the lecturer: the project is an installable simulator |
+| 0.2 | 2026-12-28 | Tracks have levels, hills and obstacles (FR-41 to FR-45) |
 
 Priority: **M** = must be in v1.0.0. **S** = should, only after every M works. **L** = later.
 
@@ -88,6 +89,11 @@ training algorithms inside the app, a phone version.
 |---|---|---|
 | FR-17 | M | The user shall choose a track from pictures. At least 8 tracks, including the class mat |
 | FR-18 | M | The user shall choose the colors of the track: white, black, pink, pink lines |
+| FR-41 | M | Every track shall have a level: Easy, Medium, Hard or Expert. The app shall show the level, the length, the hills and the obstacles of a track |
+| FR-42 | M | Some tracks shall have hills up and down. A hill shall change the speed of the car and what its camera sees. No hill is steeper than 8 %, because the car is small and weak |
+| FR-43 | M | Hard and Expert tracks shall have obstacles. Easy and Medium tracks have none |
+| FR-44 | M | Next to every obstacle there shall be at least 10 cm of free road (the car is 4 cm wide) |
+| FR-45 | M | An obstacle shall stop a car that hits it. The car can drive back and go around it. Contacts are counted |
 | FR-19 | S | The user shall load a track from a JSON file (same format as in Ex4) |
 | FR-20 | L | A track editor inside the app |
 
@@ -136,6 +142,7 @@ training algorithms inside the app, a phone version.
 | NFR-4 | M | YOLO on tracks that were not in the training: mAP50 of 0.90 or more; finds an opponent up to 0.6 m ahead in 95 % of the frames; false alarms in 1 % of the frames or less | Evaluation script |
 | NFR-5 | M | One YOLO detection takes 20 ms or less on a laptop processor | Benchmark script |
 | NFR-6 | M | A new user gets from the download to a running race in 5 minutes, without help | Trial with a student who does not study computer science |
+| NFR-8 | M | Every track is possible: on the hills a driver that uses only the camera finishes a lap without leaving the track, and there is a way around all obstacles | Automatic test on every such track |
 | NFR-7 | M | Every rule of the race has an automatic test | `python -m pytest` |
 
 ## 5. Acceptance Test (the demo)
@@ -159,4 +166,6 @@ training algorithms inside the app, a phone version.
 |---|---|---|
 | 1 | The Ultralytics YOLO package is AGPL-3.0, and this repository is MIT | Change this repository to AGPL-3.0 before the first release that includes YOLO. Alternative that keeps MIT: YOLOX (Apache-2.0) |
 | 2 | Does the lecturer want YOLO inside every student's algorithm, or as a service of the simulator? | The simulator runs YOLO and gives the result to the drivers. A driver may also ignore it and use its own detection |
+| 4 | Hills are simulated with the ideal car only: the real car was never measured on a hill | The limit of 8 % is a choice for the simulator, not a measurement of the real car |
+| 5 | How does a driver learn about obstacles: only from the picture, or also from YOLO? | Only from the picture, until the driver API is decided |
 | 3 | Official submission date and format | Internal goal: v1.0.0 on Saturday, 2027-01-02 |

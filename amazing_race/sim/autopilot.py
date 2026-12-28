@@ -7,12 +7,12 @@ import numpy as np
 from amazing_race.sim.simulator import Simulator
 
 
-def ground_truth_autopilot(sim: Simulator, lookahead: float = 0.25, base_speed: float = 60.0):
-    """Pure-pursuit on the true middle line. Returns (wheel, speed) in %."""
+def ground_truth_autopilot(sim: Simulator, lookahead: float = 0.25, base_speed: float = 60.0, side: float = 0.0):
+    """Pure-pursuit on the true middle line, or `side` meters to the left of it. Returns (wheel, speed) in %."""
     track, st, car_cfg = sim.track, sim.state, sim.cfg.car
     i = track.locate(st.x, st.y, hint=sim._index).index
     j = (i + int(lookahead / track.SPACING)) % len(track.centerline)
-    tx, ty = track.centerline[j]
+    tx, ty = track.centerline[j] + side * track.normal_left[j]
     dx, dy = tx - st.x, ty - st.y
     c, s = math.cos(st.heading), math.sin(st.heading)
     fwd, left = dx * c + dy * s, -dx * s + dy * c

@@ -31,6 +31,21 @@ mean that the car is closer.
 | `wheel` | 0 = full left, 50 = straight, 100 = full right |
 | `speed` | -50 = reverse, 0 = stop, 100 = full speed |
 
+## Hills and Obstacles
+
+| Level | What to expect |
+|---|---|
+| Easy | Flat, wide road |
+| Medium | Tight curves, the narrow class mat, or one gentle hill |
+| Hard | Two hills, or obstacles |
+| Expert | Hills and obstacles together |
+
+- **Uphill the car slows down, downhill it speeds up.** On the steepest hill (8 %) Speed 16 only holds the car in its
+  place; use 25 or more. Before the top of a hill you cannot see the road behind it.
+- **On a hill the horizon moves in the picture.** Do not look for the road at a fixed row.
+- **Obstacles are boxes of 4 cm.** They stop the car. Beside each one there are at least 10 cm of free road. If you hit one:
+  drive back (negative Speed) and go around it.
+
 ## The Rules
 
 - You have **40 ms** for each frame. Too late: your last command stays active.

@@ -14,7 +14,7 @@ from amazing_race import __version__
 from amazing_race.app.check import check_driver, first_picture
 from amazing_race.race.driver_process import DriverError
 from amazing_race.sim.simulator import Simulator
-from amazing_race.sim.track import Track
+from amazing_race.sim.track import LEVELS, Track
 
 TITLE = "The Amazing Race"
 # the folder of the program: PyInstaller unpacks the files to sys._MEIPASS
@@ -88,8 +88,12 @@ class MainWindow(QMainWindow):
 
         self.tracks = QComboBox()
         self.tracks.setAccessibleName("Track")
-        self.tracks.addItems(Track.available())
-        self.tracks.currentTextChanged.connect(self.show_track)
+        for level, names in Track.by_level().items():
+            for name in names:
+                self.tracks.addItem(f"{LEVELS[level]}: {name.replace('_', ' ')}", name)
+        self.tracks.currentIndexChanged.connect(lambda: self.show_track(self.tracks.currentData()))
+        self.track_facts = QLabel()
+        self.track_facts.setObjectName("quiet")
         self.map_view, self.camera_view = QLabel(), QLabel()
         for view, width in ((self.map_view, 320), (self.camera_view, 512)):
             view.setFixedSize(width, 288)
@@ -100,6 +104,7 @@ class MainWindow(QMainWindow):
         choose = QHBoxLayout()
         choose.addWidget(QLabel("Track"))
         choose.addWidget(self.tracks)
+        choose.addWidget(self.track_facts)
         choose.addStretch()
         track_card = self._card(choose, pictures)
 
@@ -129,7 +134,7 @@ class MainWindow(QMainWindow):
         body = QWidget()
         body.setLayout(page)
         self.setCentralWidget(body)
-        self.show_track(self.tracks.currentText())
+        self.show_track(self.tracks.currentData())
 
     @staticmethod
     def _card(*parts) -> QFrame:
@@ -148,6 +153,13 @@ class MainWindow(QMainWindow):
         """Draw the track from above and from the start line."""
         sim = Simulator(name)
         self.picture, _ = sim.reset()
+        track = sim.track
+        facts = [f"{track.length:.1f} m"]
+        if track.hills:
+            facts.append(f"{len(track.hills)} hill{'s' * (len(track.hills) > 1)}, up to {track.steepest:.0%} steep")
+        if track.obstacles:
+            facts.append(f"{len(track.obstacles)} obstacles")
+        self.track_facts.setText("  |  ".join(facts))
         for view, picture in ((self.map_view, sim.render_topdown(320)), (self.camera_view, self.picture)):
             view.setPixmap(to_pixmap(picture).scaled(view.size(), Qt.AspectRatioMode.KeepAspectRatio,
                                                      Qt.TransformationMode.SmoothTransformation))

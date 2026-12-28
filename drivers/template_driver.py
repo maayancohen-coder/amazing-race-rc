@@ -1,7 +1,8 @@
 """A driver to start from: copy this file, change step(), and load it in the app.
 
 It steers toward the middle of the dark marks in front of the car, and slows down behind another car.
-It is simple on purpose: it is meant for a white track with dark lines, and it is easy to beat.
+It is simple on purpose. It drives the Easy tracks in white; on a hill it loses the line, and it does not look for
+obstacles. Making it better is your part.
 """
 
 import cv2

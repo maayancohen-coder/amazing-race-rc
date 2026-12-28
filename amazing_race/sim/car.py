@@ -13,6 +13,8 @@ from dataclasses import dataclass
 
 from amazing_race.sim.config import CarConfig
 
+GRAVITY = 9.81                   # [m/s^2]
+
 
 @dataclass
 class CarState:
@@ -44,8 +46,9 @@ class Car:
         """Keep Wheel in 0..100 % and Speed in -max_reverse..100 %."""
         return min(max(wheel, 0.0), 100.0), min(max(speed, -max_reverse), 100.0)
 
-    def step(self, wheel: float, speed: float, dt: float, on_step=None) -> CarState:
-        """on_step(h, state) is called after every small step of the real car's motion."""
+    def step(self, wheel: float, speed: float, dt: float, on_step=None, grade: float = 0.0) -> CarState:
+        """grade: how steep the road is where the car points (0.08 = 8 cm up per meter; the ideal car only).
+        on_step(h, state) is called after every small step of the real car's motion."""
         cfg, st = self.cfg, self.state
         wheel, speed = self.clamp_commands(wheel, speed, cfg.max_reverse)
         if self.real is not None:
@@ -61,7 +64,9 @@ class Car:
 
         target_speed = speed / 100.0 * cfg.max_speed
         alpha = min(1.0, dt / cfg.speed_time_constant)
-        st.speed += alpha * (target_speed - st.speed)
+        # on a hill the weight of the car pulls it back, or pushes it down
+        pull = GRAVITY * math.sin(math.atan(grade)) * cfg.speed_time_constant
+        st.speed += alpha * (target_speed - pull - st.speed)
 
         st.x += st.speed * math.cos(st.heading) * dt
         st.y += st.speed * math.sin(st.heading) * dt

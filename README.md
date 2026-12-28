@@ -5,7 +5,7 @@ algorithm, choose a track, and let it race against the clock or against another 
 
 > **Status:** in development, planned for `v1.0.0`. Progress: [docs/PLAN.md](docs/PLAN.md).
 >
-> **Works now:** choose a track, load a driver file, and see what it answers on the start line (or which line has an error).
+> **Works now:** choose one of 9 tracks, load a driver file, and see what it answers on the start line (or which line has an error).
 > **Next:** two cars in a race, YOLO detection of the other car, race and results screens.
 
 ![The first window: a track from above, the camera of the car, and a loaded driver](docs/images/window.png)
@@ -13,7 +13,7 @@ algorithm, choose a track, and let it race against the clock or against another 
 ## What It Will Do in v1.0.0
 
 - **Load your algorithm** – one Python file that gets the camera picture and returns Wheel and Speed.
-- **Choose a track** – ready-made tracks in several colors, or your own.
+- **Choose a track** – four levels, from an easy oval to a mountain road with hills and obstacles, in several colors.
 - **Time trial** – one car against the clock: lap time, best lap, number of laps.
 - **Head to head** – two cars on the same track at the same time, each driven by a different algorithm.
 - **The cars see each other** – a YOLO model finds the other car in the camera picture. No car gets the

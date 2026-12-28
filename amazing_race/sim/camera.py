@@ -71,6 +71,18 @@ def make_room_panorama(width: int = 2048, height: int = 512, seed: int = 7) -> n
     return cv2.GaussianBlur(pano, (3, 3), 0)
 
 
+def _box_edges(steps: int = 6):
+    """The four sides and the top of a box of size 1 on the ground, each as the points of its edges, (5, 4 * steps, 3)."""
+    base = np.array([[-0.5, -0.5, 0], [-0.5, 0.5, 0], [0.5, 0.5, 0], [0.5, -0.5, 0]])
+    lift = np.array([0, 0, 1.0])
+    faces = [[base[i], base[(i + 1) % 4], base[(i + 1) % 4] + lift, base[i] + lift] for i in range(4)] + [list(base + lift)]
+    t = np.arange(steps)[:, None] / steps
+    return base, np.array([np.concatenate([f[i] + (f[(i + 1) % 4] - f[i]) * t for i in range(4)]) for f in faces])
+
+
+_BOX_BASE, _BOX_EDGES = _box_edges()
+
+
 class FisheyeCamera:
     """The camera on the car: turns the flat picture of the track into what the lens sees from the car's position."""
 
@@ -118,7 +130,21 @@ class FisheyeCamera:
         self._background = (~self.outside_lens).astype(np.uint8)
 
         self.focal = f
-        self.panorama = make_room_panorama()
+        # prepared once, so that a frame needs only one addition for every map. The room is there twice, side by side:
+        # then no direction ever crosses the edge of the picture
+        room = make_room_panorama()
+        ph, pw = room.shape[:2]
+        self.panorama = np.hstack([room[:, pw // 2:], room, room, room[:, :pw // 2]])
+        self._room_width = pw
+        self._room_x = ((pw - pw // 2) - self.azimuth / (2 * math.pi) * pw).astype(np.float32)
+        self._room_y = ((PANORAMA_TOP - self.elevation) / (PANORAMA_TOP - PANORAMA_BOTTOM) * ph).astype(np.float32)
+        self._room_tilt = (np.cos(self.azimuth) / (PANORAMA_TOP - PANORAMA_BOTTOM) * ph).astype(np.float32)
+        room_seen = np.flatnonzero((~self.ground_mask & ~self.outside_lens).any(axis=1))
+        self._flat_room_rows = int(room_seen[-1]) + 1              # below this row there is only ground
+        self._first_ground_row = int(np.flatnonzero(self.ground_mask.any(axis=1))[0])
+        near = slice(self._first_ground_row, None)
+        self._fwd = np.clip(np.nan_to_num(self.ground_fwd[near]), -50, 50).astype(np.float32)
+        self._left = np.clip(np.nan_to_num(self.ground_left[near]), -50, 50).astype(np.float32)
         self._rng = np.random.default_rng(cfg.noise_seed)
         if cfg.tint:
             self._prepare_real(fwd, left, up)
@@ -214,60 +240,41 @@ class FisheyeCamera:
             foot = foot[0] if foot else 0.0
             if fwd - size / 2 <= self.cfg.forward_offset + 0.005:
                 continue  # behind or touching the camera
-            h = size
-            half = size / 2
-            base = np.array([[fwd - half, left - half], [fwd - half, left + half],
-                             [fwd + half, left + half], [fwd + half, left - half]])
-            faces = []
-            for i in range(4):
-                p, q = base[i], base[(i + 1) % 4]
-                quad = np.array([[p[0], p[1], 0], [q[0], q[1], 0], [q[0], q[1], h], [p[0], p[1], h]])
-                center = quad[:, :2].mean(axis=0)
-                faces.append((np.hypot(*center), quad, 0.75 + 0.25 * (i % 2)))
-            faces.append((0.0, np.column_stack([base, np.full(4, h)]), 1.0))  # top
-            for _, quad, shade in sorted(faces, key=lambda f: -f[0]):
-                # subdivide edges so straight 3D edges bend like a fisheye lens bends them
-                pts = []
-                for i in range(4):
-                    p, q = quad[i], quad[(i + 1) % 4]
-                    for t in np.linspace(0, 1, 6, endpoint=False):
-                        pts.append(p + (q - p) * t)
-                pts = np.array(pts)
-                up = pts[:, 2] + foot
-                u, v, ok = self.project(pts[:, 0] * a + up * b, pts[:, 1], up * a - pts[:, 0] * b)
-                if not ok.all():
-                    continue
-                poly = np.round(np.column_stack([u, v]) * 16).astype(np.int32)
-                c = tuple(int(ch * shade) for ch in color)
-                cv2.fillPoly(frame, [poly], c, cv2.LINE_AA, shift=4)
+            base = np.array([fwd, left, 0.0]) + size * _BOX_BASE
+            # all the edges at once, in small steps: straight 3D edges bend like a fisheye lens bends them
+            pts = np.array([fwd, left, 0.0]) + size * _BOX_EDGES
+            up = pts[..., 2] + foot
+            u, v, ok = self.project(pts[..., 0] * a + up * b, pts[..., 1], up * a - pts[..., 0] * b)
+            polygons = np.round(np.stack([u, v], axis=-1) * 16).astype(np.int32)
+            center = [np.hypot(*(base[k] + base[(k + 1) % 4])[:2]) / 2 for k in range(4)] + [0.0]      # the top is last
+            for k in sorted(range(5), key=lambda k: -center[k]):
+                if ok[k].all():
+                    shade = 1.0 if k == 4 else 0.75 + 0.25 * (k % 2)
+                    cv2.fillPoly(frame, [polygons[k]], tuple(int(ch * shade) for ch in color), cv2.LINE_AA, shift=4)
         return frame
 
     def render(self, texture, origin, floor_color, x, y, heading, noise_std=3.0):
         """Render one FPV frame for a car at (x, y) [m] facing `heading` [rad]."""
         x0, y1, ppm = origin
         c, s = math.cos(heading), math.sin(heading)
-        wx = x + self.ground_fwd * c - self.ground_left * s
-        wy = y + self.ground_fwd * s + self.ground_left * c
-        map_x = ((wx - x0) * ppm).astype(np.float32)
-        map_y = ((y1 - wy) * ppm).astype(np.float32)
+        map_x = cv2.addWeighted(self._fwd, c * ppm, self._left, -s * ppm, (x - x0) * ppm)
+        map_y = cv2.addWeighted(self._fwd, -s * ppm, self._left, -c * ppm, (y1 - y) * ppm)
         ground = cv2.remap(texture, map_x, map_y, cv2.INTER_LINEAR,
                            borderMode=cv2.BORDER_CONSTANT, borderValue=floor_color)
 
-        frame = np.zeros_like(ground)
-        cv2.copyTo(self._room_picture(heading), self._background, frame)
-        cv2.copyTo(ground, self._ground, frame)
+        frame = np.zeros((self.cfg.height, self.cfg.width, 3), np.uint8)
+        n, first = self._flat_room_rows, self._first_ground_row
+        cv2.copyTo(self._room_picture(heading, rows=n), self._background[:n], frame[:n])
+        cv2.copyTo(ground, self._ground[first:], frame[first:])
         return frame if noise_std <= 0 else self.add_noise(frame, noise_std)
 
     def _room_picture(self, heading, slope: float = 0.0, rows: int = None):
         """The room around the track, as every pixel sees it. slope: the car points up a hill [rad]. rows: only the
         first rows of the picture."""
-        ph, pw = self.panorama.shape[:2]
-        azimuth, elevation = self.azimuth[:rows], self.elevation[:rows]
-        world_az = np.mod(-(heading + azimuth), 2 * math.pi)
-        pano_x = (world_az / (2 * math.pi) * pw).astype(np.float32)
-        elevation = elevation + slope * np.cos(azimuth) if slope else elevation
-        pano_y = ((PANORAMA_TOP - elevation) / (PANORAMA_TOP - PANORAMA_BOTTOM) * ph).astype(np.float32)
-        return cv2.remap(self.panorama, pano_x, pano_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)
+        turn = (-heading % (2 * math.pi)) / (2 * math.pi) * self._room_width
+        map_x = cv2.add(self._room_x[:rows], turn)
+        map_y = cv2.scaleAdd(self._room_tilt[:rows], -slope, self._room_y[:rows]) if slope else self._room_y[:rows]
+        return cv2.remap(self.panorama, map_x, map_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 
     def render_hills(self, texture, origin, floor_color, terrain, x, y, heading, things=()):
         """Like render(), on a track with hills, without noise. things: as in draw_things."""

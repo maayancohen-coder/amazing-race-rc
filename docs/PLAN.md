@@ -43,9 +43,9 @@ testing and small fixes only.
 - [ ] 16. Built-in driver 2: slows down behind the opponent, overtakes when there is room
 
 **M4 The app**
-- [ ] 17. Start screen: drivers, track, colors, race type
-- [ ] 18. Race screen: two cameras, map, lap times, countdown
-- [ ] 19. Results screen
+- [x] 17. Start screen: drivers, track, race type (the colors of the track are still missing)
+- [x] 18. Race screen: two cameras, map, lap times, countdown
+- [x] 19. Results screen
 - [x] 20. Three more tracks (now there are 9, the requirement is 8)
 
 **M5 Release**

@@ -63,12 +63,13 @@ the same picture as the flat camera of Ex4 (checked by a test). Flat tracks stil
 
 At 25 frames per second there are 40 ms for a frame, so the two pictures are rendered in parallel:
 
-| Two cars, 2-core test machine | Time for both pictures and the physics |
-|---|---|
-| Flat track | about 12 ms |
-| Track with hills and obstacles | about 23 ms |
+| Two Ex4 drivers, whole step (pictures, drivers, physics) | Test machine | Processor of Maayan's laptop (Linux) |
+|---|---|---|
+| wavy (flat) | 23 ms | 31 ms |
+| mountain (hills and obstacles) | 34 ms | 59 ms |
 
-Not measured on Maayan's laptop yet. YOLO speed was not measured yet; it is the first task of M3.
+So on the laptop flat tracks run in real time, and the mountain is shown at about two thirds of real time. The result of
+the race does not change, only the time to watch it. YOLO speed was not measured yet; it is the first task of M3.
 
 ## What Comes From Ex4
 

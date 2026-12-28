@@ -311,8 +311,11 @@ class Simulator:
 
         things = [(*where(ob.x, ob.y), ob.size, ob.color, height(ob.x, ob.y) - zero if height else 0.0)
                   for ob in self.track.obstacles]
+        things = [t for t in things if t[0] > 0]            # the ones behind the car cannot be seen
         for other in self.others:
             st = other.state
+            if where(st.x, st.y)[0] < -0.1:
+                continue
             points = car_points() @ np.array([[math.cos(st.heading), math.sin(st.heading), 0],
                                               [-math.sin(st.heading), math.cos(st.heading), 0], [0, 0, 1]])
             wx, wy, up = points[:, 0] + st.x, points[:, 1] + st.y, points[:, 2].copy()

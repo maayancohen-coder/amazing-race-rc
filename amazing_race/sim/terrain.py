@@ -14,7 +14,7 @@ import numpy as np
 
 CELL = 0.01                      # one point of the height map [m]
 SHOULDER = 0.02                  # the hill is as high as the road until here, next to the boundary line [m]
-GRID = (8, 2)                    # the ray of every 8th column and every 2nd row is followed [px]
+GRID = (8, 3)                    # the ray of every 8th column and every 3rd row is followed [px]
 NEAREST, FARTHEST = 0.03, 3.0    # the part of the ray that is checked [m]
 STEPS = 32
 MAX_GRADE_SEEN = 0.45            # rays that go up more steeply than this never meet a hill
@@ -130,5 +130,6 @@ class HillView:
         inverse = np.where(met & (first == 0), np.maximum(close, 1 / NEAREST), inverse)
         # rays that meet nothing: how far they are from the ground at the far end, so that the edge is smooth
         inverse = np.where(met, inverse, -gap[-1] / FARTHEST / lift).reshape(dx.shape).astype(np.float32)
-        fine = cv2.remap(cv2.merge([inverse, dx, dy]), *self.fine, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-        return (*cv2.split(fine), eye, slope)
+        inverse, dx, dy = (cv2.remap(a, *self.fine, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+                           for a in (inverse, dx, dy))
+        return inverse, dx, dy, eye, slope

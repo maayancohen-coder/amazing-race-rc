@@ -22,6 +22,8 @@ import time
 import traceback
 from pathlib import Path
 
+import cv2
+
 from amazing_race.api import Command, Driver, Observation
 
 LOAD_SECONDS = 30.0              # a new process has to start and import NumPy and OpenCV
@@ -72,6 +74,7 @@ def _serve(path: str, pipe):
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
     if sys.stderr is None:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")
+    cv2.setNumThreads(1)              # both drivers and the app share the processor: more threads only make all late
     try:
         driver = _load(path)
         driver.reset()

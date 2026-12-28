@@ -7,6 +7,7 @@
 
 import argparse
 import sys
+import time
 
 import cv2
 
@@ -22,6 +23,7 @@ def run_match(paths, track: str = "oval", on_frame=None, **options):
 
     on_frame(heat number, heat) is called for every frame. Returns (names, results of every heat, winner).
     Raises DriverError when a file cannot be loaded."""
+    cv2.setNumThreads(1)                              # every car has its own drawing thread (World.pictures)
     drivers = [DriverProcess(p) for p in paths]
     try:
         for driver in drivers:
@@ -92,16 +94,28 @@ def main(arguments=None) -> int:
                     " : ".join(str(len(r.lap_times)) for r in heat.results), (12, 28), 0, 0.8, (20, 20, 220), 2, cv2.LINE_AA)
         writer[0].write(picture)
 
+    started = time.monotonic()
+
+    def show(number, heat):
+        if heat.frame % 25 == 0:                      # once in a simulated second, always on the same line
+            laps = " : ".join(str(len(r.lap_times)) for r in heat.results)
+            late = " : ".join(str(r.late_frames) for r in heat.results)
+            print(f"\rHeat {number + 1}  race time {heat.time:5.0f} s  laps {laps}  late {late}  "
+                  f"(running for {time.monotonic() - started:.0f} s)   ", end="", flush=True)
+        if a.video:
+            film(number, heat)
+
+    print("Loading the drivers and the track...", flush=True)
     try:
-        result = run_match(a.drivers, a.track, film if a.video else None, laps=a.laps, time_limit=a.time, style=a.style,
+        result = run_match(a.drivers, a.track, show, laps=a.laps, time_limit=a.time, style=a.style,
                            seed=a.seed)
     except DriverError as error:
-        print(f"A driver could not be loaded: {error}")
+        print(f"\nA driver could not be loaded: {error}")
         return 1
     finally:
         if writer:
             writer[0].release()
-    print(report(*result))
+    print("\n\n" + report(*result))
     return 0
 
 

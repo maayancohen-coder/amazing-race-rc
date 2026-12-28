@@ -1,17 +1,18 @@
-"""The main window: choose a track, load a driver and check it."""
+"""The main window: choose a track and the drivers, load a driver, and start a race."""
 
 import shutil
 import sys
 from pathlib import Path
 
-import cv2
 from PySide6.QtCore import QSettings, QStandardPaths, Qt, QThread, Signal
-from PySide6.QtGui import QIcon, QImage, QPixmap
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow,
                                QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
 from amazing_race import __version__
 from amazing_race.app.check import check_driver
+from amazing_race.app.pictures import to_pixmap
+from amazing_race.app.race_window import RaceWindow
 from amazing_race.race.driver_process import DriverError
 from amazing_race.sim.simulator import Simulator
 from amazing_race.sim.track import LEVELS, Track
@@ -20,6 +21,7 @@ TITLE = "The Amazing Race"
 # the folder of the program: PyInstaller unpacks the files to sys._MEIPASS
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
 TEMPLATE = ROOT / "drivers" / "template_driver.py"
+BUILT_IN = {"Ex4 lane follower": ROOT / "drivers" / "ex4_driver.py", "Template": TEMPLATE}
 ICON = ROOT / "packaging" / "app.ico"
 
 STYLE = """
@@ -36,13 +38,6 @@ QPushButton#main { background: #ffb000; color: #14181d; font-weight: 600; border
 QPushButton#main:hover { background: #ffc23d; }
 QPushButton:disabled { background: #232a32; color: #66717d; }
 """
-
-
-def to_pixmap(picture) -> QPixmap:
-    """An OpenCV picture (BGR) for Qt."""
-    height, width = picture.shape[:2]
-    rgb = cv2.cvtColor(picture, cv2.COLOR_BGR2RGB)
-    return QPixmap.fromImage(QImage(rgb.data, width, height, 3 * width, QImage.Format.Format_RGB888).copy())
 
 
 class CheckThread(QThread):
@@ -108,8 +103,30 @@ class MainWindow(QMainWindow):
         choose.addStretch()
         track_card = self._card(choose, pictures)
 
+        self.red, self.blue, self.laps = QComboBox(), QComboBox(), QComboBox()
+        self.red.setAccessibleName("Red driver")
+        self.blue.setAccessibleName("Blue driver")
+        self.laps.setAccessibleName("Laps")
+        self.blue.addItem("No second car (time trial)", None)
+        for name, path in BUILT_IN.items():
+            self.red.addItem(name, str(path))
+            self.blue.addItem(name, str(path))
+        self.blue.setCurrentIndex(2)
+        for laps in (1, 3, 5, 10):
+            self.laps.addItem(f"{laps} lap{'s' * (laps > 1)}", laps)
+        self.laps.setCurrentIndex(1)
+        self.race_button = QPushButton("Start the race")
+        self.race_button.setObjectName("main")
+        self.race_button.clicked.connect(self.start_race)
+        self.race_window = None
+        race = QHBoxLayout()
+        for label, box in (("Red", self.red), ("Blue", self.blue), ("Race", self.laps)):
+            race.addWidget(QLabel(label))
+            race.addWidget(box)
+        race.addStretch()
+        race.addWidget(self.race_button)
+
         self.load_button = QPushButton("Load a driver...")
-        self.load_button.setObjectName("main")
         self.load_button.clicked.connect(self.choose_driver)
         self.template_button = QPushButton("Save a template driver...")
         self.template_button.clicked.connect(self.save_template)
@@ -117,13 +134,13 @@ class MainWindow(QMainWindow):
         buttons.addWidget(self.load_button)
         buttons.addWidget(self.template_button)
         buttons.addStretch()
-        self.result = QLabel("No driver yet. Save the template to get a file to start from.")
+        self.result = QLabel("Choose two drivers and start the race, or save the template to write your own.")
         self.result.setObjectName("result")
         self.result.setWordWrap(True)
         self.result.setTextFormat(Qt.TextFormat.PlainText)       # names and errors come from a loaded file
         self.result.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.result.setMinimumHeight(56)
-        driver_card = self._card(buttons, self.result)
+        driver_card = self._card(race, buttons, self.result)
 
         page = QVBoxLayout()
         page.setContentsMargins(24, 20, 24, 24)
@@ -199,8 +216,27 @@ class MainWindow(QMainWindow):
         self.checker.start()
 
     def show_command(self, name: str, wheel: float, speed: float):
-        """The driver works."""
+        """The driver works: it can race now, and Red gets it."""
+        for box in (self.red, self.blue):
+            index = box.findData(self.checker.path)
+            if index < 0:
+                box.addItem(f"{name} ({self.file_name})", self.checker.path)
+        self.red.setCurrentIndex(self.red.findData(self.checker.path))
         self.result.setText(f"{name} is ready. At the start line it answers: Wheel {wheel:.0f} %, Speed {speed:.0f} %")
+
+    def start_race(self):
+        """Open the race window with the chosen drivers."""
+        boxes = [box for box in (self.red, self.blue) if box.currentData() is not None]
+        self.race_window = RaceWindow([box.currentData() for box in boxes], [box.currentText() for box in boxes],
+                                      {"track": self.tracks.currentData(), "laps": self.laps.currentData()})
+        self.race_window.setWindowIcon(self.windowIcon())
+        self.race_button.setEnabled(False)              # one race at a time: two would make each other late
+        self.race_window.destroyed.connect(self._race_closed)
+        self.race_window.show()
+
+    def _race_closed(self):
+        self.race_window = None
+        self.race_button.setEnabled(True)
 
     def show_error(self, text: str):
         """The driver does not work: say why."""
@@ -225,7 +261,10 @@ class MainWindow(QMainWindow):
         return QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
 
     def closeEvent(self, event):
-        """Wait for a running check, so that no driver process stays behind."""
+        """End a race and wait for a running check, so that no driver process stays behind."""
+        if self.race_window is not None:
+            self.race_window.destroyed.disconnect(self._race_closed)
+            self.race_window.close()
         if self.checker is not None and self.checker.isRunning():
             self.hide()
             self.checker.wait()

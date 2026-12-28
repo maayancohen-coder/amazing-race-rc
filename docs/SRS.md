@@ -49,7 +49,8 @@ and a race type, watches the race and gets the results.
 
 ### 2.2 Constraints
 - C-0: The project is built on the code of Ex4 (simulator, lane detector, controller), and does not start over.
-- C-1: Runs on Windows 10/11, 64 bit, on a normal laptop without a graphics card.
+- C-1: Runs on Windows 10/11, 64 bit, and on a Mac with macOS 15 or newer (Apple or Intel processor), on a normal laptop
+  without a graphics card.
 - C-2: The installed app needs no Python and no internet connection.
 - C-3: The opponent is detected with YOLO (requested by the lecturer).
 - C-4: KISS: from opening the app to a running race in 3 clicks or fewer.
@@ -76,7 +77,7 @@ The computer that runs the app takes the place of the real car. A program that d
 ### 3.1 Installation and Release
 | ID | Pri | Requirement |
 |---|---|---|
-| FR-1 | M | The app shall be published as a GitHub Release with a Windows installer |
+| FR-1 | M | The app shall be published as a GitHub Release with an installer for Windows and a disk image for each kind of Mac |
 | FR-2 | M | The installer shall add a Start menu entry and an uninstaller |
 | FR-3 | M | The release files shall be built automatically by GitHub Actions when a version tag is pushed |
 | FR-4 | L | A version for macOS |
@@ -182,7 +183,7 @@ The computer that runs the app takes the place of the real car. A program that d
 ## 7. Open Points
 | # | Question | Working assumption |
 |---|---|---|
-| 1 | The Ultralytics YOLO package is AGPL-3.0, and this repository is MIT | Change this repository to AGPL-3.0 before the first release that includes YOLO. Alternative that keeps MIT: YOLOX (Apache-2.0) |
+| 1 | The Ultralytics YOLO package is AGPL-3.0, and this repository was MIT | Decided on 2026-12-28: this repository is AGPL-3.0 too. This also fits x264 (GPL), which makes the video |
 | 2 | Does the lecturer want YOLO inside every student's algorithm, or as a service of the simulator? | The simulator runs YOLO and gives the result to the drivers. A driver may also ignore it and use its own detection |
 | 4 | Hills are simulated with the ideal car only: the real car was never measured on a hill | The limit of 8 % is a choice for the simulator, not a measurement of the real car |
 | 6 | The real car sends only video, so over the network every program needs its own YOLO | Our driver runs YOLO by itself. Ask the lecturer if this is what he means |

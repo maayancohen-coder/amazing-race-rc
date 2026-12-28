@@ -1,4 +1,5 @@
-# Packs the app into the folder dist/AmazingRace:   pyinstaller --noconfirm packaging/AmazingRace.spec
+# Packs the app:   pyinstaller --noconfirm packaging/AmazingRace.spec
+# Windows and Linux: the folder dist/AmazingRace.   Mac: also the program dist/The Amazing Race.app
 import importlib.util
 import os
 import sys
@@ -41,3 +42,15 @@ pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, exclude_binaries=True, name="AmazingRace", console=False,
           icon=os.path.join(ROOT, "packaging", "app.ico"))
 coll = COLLECT(exe, a.binaries, a.datas, name="AmazingRace")
+
+if sys.platform == "darwin":
+    from amazing_race import __version__
+
+    app = BUNDLE(coll, name="The Amazing Race.app", icon=os.path.join(ROOT, "packaging", "app.icns"),
+                 bundle_identifier="io.github.maayancohen-coder.amazing-race", version=__version__,
+                 info_plist={
+                     "NSHighResolutionCapable": True,
+                     "LSMinimumSystemVersion": "15.0",          # what the package of OpenCV needs
+                     # the Mac shows this text when it asks if the app may use the network
+                     "NSLocalNetworkUsageDescription": "To drive the car of another computer, and to let others drive yours.",
+                 })

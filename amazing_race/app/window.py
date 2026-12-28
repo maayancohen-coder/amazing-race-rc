@@ -29,7 +29,7 @@ NETWORK_DRIVERS = {"Ex4 for the real car": ROOT / "drivers" / "ex4_real_driver.p
 ICON = ROOT / "packaging" / "app.ico"
 
 STYLE = """
-QWidget { background: #14181d; color: #e8ecf0; font-family: "Segoe UI", sans-serif; font-size: 14px; }
+QWidget { background: #14181d; color: #e8ecf0; font-family: "Segoe UI", "Helvetica Neue", sans-serif; font-size: 14px; }
 QLabel#title { font-size: 26px; font-weight: 600; }
 QLabel#quiet { color: #93a0ad; }
 QFrame#card { background: #1c222a; border-radius: 10px; }

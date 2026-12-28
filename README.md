@@ -6,9 +6,30 @@ algorithm, choose a track, and let it race against the clock or against another 
 > **Status:** in development, planned for `v1.0.0`. Progress: [docs/PLAN.md](docs/PLAN.md).
 >
 > **Works now:** choose one of 9 tracks and two drivers (ours or your own file), and watch them race: the camera of every
-> car, a map, laps, contacts, penalties, and a winner after two heats. Start it with `python -m amazing_race`.
+> car, a map, laps, contacts, penalties, and a winner after two heats.
 > YOLO finds the other car and the obstacles, and our driver `Racer` uses it to go around them.
-> **Next:** the first release with an installer.
+> **Next:** a trial between more computers, and `Racer` over the network.
+
+## Download and Race a Friend
+
+| Your computer | Download |
+|---|---|
+| Windows 10 or 11 | [AmazingRace-Setup.exe](https://github.com/maayancohen-coder/amazing-race-rc/releases/latest/download/AmazingRace-Setup.exe) |
+| Mac with an Apple processor (M1 or newer), macOS 15 or newer | [AmazingRace-Mac-Apple.dmg](https://github.com/maayancohen-coder/amazing-race-rc/releases/latest/download/AmazingRace-Mac-Apple.dmg) |
+| Mac with an Intel processor, macOS 15 | [AmazingRace-Mac-Intel.dmg](https://github.com/maayancohen-coder/amazing-race-rc/releases/latest/download/AmazingRace-Mac-Intel.dmg) |
+
+A Windows computer and a Mac can race against each other.
+
+1. Install it. Python is not needed. The program is not signed, so the computer warns you once:
+   - **Windows:** run the file. In "Windows protected your PC" press **More info > Run anyway**.
+   - **Mac:** open the file and drag the program to **Applications**. Open it there; the Mac refuses. Press **Done**, then
+     **System Settings > Privacy & Security > Open Anyway**. If it asks about devices in the local network: **Allow**.
+2. **One of you is the host:** choose a track and press **Open the car to the network**. The window shows the **Address of
+   the car**. Send it to your friend. Every host has another address, so there is no fixed one here.
+3. **The friend is the guest:** write this address next to **Guest**, press **Join a race**, and then **Drive**.
+4. The host joins the same way, with the address `127.0.0.1`, and presses **Start the race**.
+
+Both computers must be in the same network, for example the same WiFi. More about it: [The Simulated Car](#the-simulated-car).
 
 ![The main window: a track and two drivers](docs/images/window.png)
 ![The race: two cameras, laps and times, and the map](docs/images/race.png)
@@ -30,7 +51,7 @@ to it exactly as to the real car: the same video, the same commands. The program
 3. Two computers can connect: the first one drives the red car, the second one the blue car. **Start the race** when both
    are ready.
 
-The computers must be in the same network. Windows asks once if the app may use the network: allow it. Use only networks
+The computers must be in the same network. The computer asks once if the app may use the network: allow it. Use only networks
 that you trust, because everybody in the network can connect, as with the real car.
 
 ## What It Will Do in v1.0.0
@@ -42,13 +63,6 @@ that you trust, because everybody in the network can connect, as with the real c
 - **The cars see each other** – a YOLO model finds the other car in the camera picture. No car gets the
   true position of the other one.
 - **A fair winner** – two heats with swapped starting positions, the same rules and time limit for both.
-
-## Install (planned for v1.0.0, Windows)
-
-1. Open the **Releases** page of this repository and download `AmazingRace-Setup.exe`.
-2. Run it. Python is not needed.
-3. Windows may show "Windows protected your PC", because the installer is not signed:
-   **More info > Run anyway**.
 
 ## Write Your Own Driver
 
@@ -71,14 +85,28 @@ Start from [drivers/template_driver.py](drivers/template_driver.py). All the rul
 
 ## Run From the Source Code
 
-Use Python 3.13 (ONNX Runtime has no package for 3.15 yet). On Windows:
+Use Python 3.13 (ONNX Runtime has no package for 3.15 yet).
+
+Windows (PowerShell):
+
+```powershell
+git clone https://github.com/maayancohen-coder/amazing-race-rc.git
+cd amazing-race-rc
+py -3.13 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m pytest
+.venv\Scripts\python -m amazing_race
+```
+
+Mac (Terminal):
 
 ```bash
-py -3.13 -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-python -m pytest
-python -m amazing_race
+git clone https://github.com/maayancohen-coder/amazing-race-rc.git
+cd amazing-race-rc
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pytest
+.venv/bin/python -m amazing_race
 ```
 
 ## Documents
@@ -101,3 +129,10 @@ the other car, race rules, the desktop app and the installer.
 
 - Maayan Cohen – [@maayancohen-coder](https://github.com/maayancohen-coder)
 - Talya Elmaliah – [@talyaelmaliah-dot](https://github.com/talyaelmaliah-dot)
+
+## License
+
+Copyright (C) 2026 Maayan Cohen. This program is free software under the [GNU AGPL, version 3](LICENSE), without any warranty.
+You may use, change and share it, but whoever shares a changed version must share its code too, under the same license.
+The reason: the YOLO model was made with [Ultralytics](https://github.com/ultralytics/ultralytics) (AGPL-3.0), and the video
+uses [x264](https://www.videolan.org/developers/x264.html) (GPL). Earlier versions, until `0bea813`, were under the MIT License.

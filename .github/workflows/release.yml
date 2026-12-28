@@ -6,7 +6,7 @@ on:
   workflow_dispatch:        # a trial build without a release
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   windows:
@@ -52,9 +52,70 @@ jobs:
         with:
           name: AmazingRace-Setup
           path: dist/AmazingRace-Setup.exe
+          if-no-files-found: error
 
-      - name: Publish the release
-        if: github.ref_type == 'tag'
-        env:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15                 # Apple processor (M1 and newer)
+            name: AmazingRace-Mac-Apple
+          - os: macos-15-intel
+            name: AmazingRace-Mac-Intel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      NAME: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      # the tests run on a Mac in tests.yml
+      - run: pyinstaller --noconfirm --log-level WARN packaging/AmazingRace.spec
+
+      - name: Build the disk image
+        run: |
+          mkdir image
+          cp -R "dist/The Amazing Race.app" image/
+          ln -s /Applications image/Applications
+          for try in 1 2 3; do          # hdiutil is sometimes busy
+            hdiutil create -volname "The Amazing Race" -srcfolder image -ov -format UDZO "dist/$NAME.dmg" && break
+            sleep 10
+          done
+          test -f "dist/$NAME.dmg"
+
+      - name: Install it and check the installed program
+        run: |
+          hdiutil attach "dist/$NAME.dmg" -nobrowse -mountpoint "$RUNNER_TEMP/image"
+          cp -R "$RUNNER_TEMP/image/The Amazing Race.app" "$RUNNER_TEMP/"
+          codesign --verify --deep --strict "$RUNNER_TEMP/The Amazing Race.app"
+          code=0
+          "$RUNNER_TEMP/The Amazing Race.app/Contents/MacOS/AmazingRace" --smoke-test "$RUNNER_TEMP/result.txt" || code=$?
+          cat "$RUNNER_TEMP/result.txt"
+          exit $code
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/${{ matrix.name }}.dmg
+          if-no-files-found: error
+
+  publish:                               # only when all the programs work
+    if: github.ref_type == 'tag'
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME dist/AmazingRace-Setup.exe --title "The Amazing Race $env:VERSION" --generate-notes
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" files/* --title "The Amazing Race ${GITHUB_REF_NAME#v}" --generate-notes

@@ -8,6 +8,47 @@ import multiprocessing
 import sys
 
 
+def drive_over_the_network() -> str:
+    """Be the host and the guest at once: the video has to arrive, and the car has to move."""
+    import threading
+    import time
+
+    from amazing_race.link.ex4_car_link import CarLink, CarLinkConfig
+    from amazing_race.link.protocol import CONTROL_PORT, VIDEO_PATH, VIDEO_PORT
+    from amazing_race.link.server import CarServer, LiveHeat
+
+    # on Linux only an administrator may use port 554
+    video = 8554 if sys.platform.startswith("linux") else VIDEO_PORT
+    server = CarServer(video_ports=(video, video + 1))
+    heat = LiveHeat(server, "class_mat", racing=False)
+    found = []
+
+    def guest():
+        with CarLink(CarLinkConfig(ip="127.0.0.1", rtsp_url=f"rtsp://127.0.0.1:{video}{VIDEO_PATH}")) as car:
+            for _ in range(20):
+                picture, _, _ = car.read(5.0)
+                if picture is not None:
+                    found.append(picture.shape)
+                car.drive(50, 40)
+
+    thread = threading.Thread(target=guest, daemon=True)
+    try:
+        thread.start()
+        fastest, end, last = 0.0, time.monotonic() + 60, time.monotonic()
+        while thread.is_alive() and time.monotonic() < end:
+            now = time.monotonic()
+            heat.tick(now - last)
+            last = now
+            fastest = max(fastest, heat.commands[0].speed)
+            time.sleep(0.02)
+    finally:
+        heat.close()
+        server.close()
+    assert len(found) == 20, f"only {len(found)} of 20 pictures arrived"
+    assert fastest > 30, f"the commands did not arrive: Speed {fastest:.0f} %"
+    return f"{len(found)} pictures {found[0]}, Speed {fastest:.0f} %"
+
+
 def smoke_test(result_file: str) -> int:
     """Check the parts that can be missing in a packed program. 0 = everything works."""
     import importlib
@@ -52,6 +93,7 @@ def smoke_test(result_file: str) -> int:
                             "        print('hello')\n"
                             "        return Command(statistics.mean([40, 60]), 30)\n", encoding="utf-8")
             lines.append(f"outside driver: {check_driver(path, picture)}")
+        lines.append(f"network: {drive_over_the_network()}")
         importlib.import_module("PySide6.QtWidgets")
         lines.append("OK")
     except BaseException:

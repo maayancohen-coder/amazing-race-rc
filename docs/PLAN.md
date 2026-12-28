@@ -42,7 +42,7 @@ testing and small fixes only.
 - [ ] 27. Try it between two real computers, and in the network of the university
 - [ ] 28. Racer (with YOLO) as a program that connects over the network
 - [ ] 29. Own WiFi network with the address 172.16.11.1 (FR-58)
-- [ ] 30. Version for Mac (later)
+- [ ] 30. Version for Mac: built and checked by GitHub Actions; then a trial on the Mac of Talya
 
 **M3 YOLO**
 - [ ] 12. Measure the speed of a small YOLO model in ONNX Runtime on the laptop

@@ -124,6 +124,7 @@ class FisheyeCamera:
         # darker image corners, like a cheap wide-angle lens
         vignette = 1.0 - 0.35 * np.clip(r / r.max(), 0, 1) ** 2
         self.vignette = cv2.merge([vignette.astype(np.float32)] * 3)
+        self.coarse_room = False               # draw the room of the real car faster (render_real)
         self._hill_view = None                 # made when the first track with hills is drawn
         self._noise = {}                       # noise strength -> a big picture of noise (add_noise)
         self._ground = self.ground_mask.astype(np.uint8)
@@ -359,7 +360,17 @@ class FisheyeCamera:
         cv2.copyTo(far, ground, frame[top:])
         camera = (x + cfg.forward_offset * c, y + cfg.forward_offset * s)
         n = self._room_rows
-        room.render(frame[:n], *camera, heading, cfg.height_above_ground, self._room_bins[:n], self._room_tan[:n])
+        if self.coarse_room:
+            # every second pixel of the room, then enlarged: 4 times less work, and the room is not sharp anyway
+            small = np.zeros(((n + 1) // 2, (cfg.width + 1) // 2, 3), np.uint8)
+            room.render(small, *camera, heading, cfg.height_above_ground,
+                        np.ascontiguousarray(self._room_bins[:n:2, ::2]), np.ascontiguousarray(self._room_tan[:n:2, ::2]))
+            there = (small.any(axis=2)).astype(np.uint8)
+            size = small.shape[1] * 2, small.shape[0] * 2
+            small, there = (cv2.resize(a, size, interpolation=cv2.INTER_NEAREST)[:n, :cfg.width] for a in (small, there))
+            cv2.copyTo(small, there, frame[:n])
+        else:
+            room.render(frame[:n], *camera, heading, cfg.height_above_ground, self._room_bins[:n], self._room_tan[:n])
         frame = cv2.GaussianBlur(frame, (3, 3), 0)       # a cheap lens: no hard pixel edges
 
         blur = abs(yaw_rate) * cfg.exposure * self.focal

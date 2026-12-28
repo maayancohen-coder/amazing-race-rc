@@ -2,11 +2,11 @@
 
 import math
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
-from amazing_race.sim.config import CameraConfig, SimConfig
+from amazing_race.sim.config import CameraConfig, SimConfig, real_car_config
 from amazing_race.sim.simulator import Simulator
 from amazing_race.sim.track import Track
 
@@ -26,16 +26,24 @@ class Contact:
 class World:
     """The cars, in the order of their colors. `front` starts on the start line, the other one behind it."""
 
-    def __init__(self, track: str, style: str = None, cars: int = 1, front: int = 0, seed: int = None):
-        """style None = the colors that belong to the track. A seed makes a run repeatable."""
+    def __init__(self, track: str, style: str = None, cars: int = 1, front: int = 0, seed: int = None,
+                 real: bool = False):
+        """style None = the colors that belong to the track. A seed makes a run repeatable.
+        real: the cars move and see like the real car of Ex4 (flat tracks only), not like the ideal one."""
         if cars not in (1, 2):
             raise ValueError("A world has one or two cars")
         style = style or Track.load(track).best_style or "white"
         self.cars = []
         for i in range(cars):
-            config = SimConfig(seed=seed, camera=CameraConfig(noise_seed=None if seed is None else seed * 2 + i))
+            noise = None if seed is None else seed * 2 + i
+            if real:
+                # the rules of the race put a car back, not the simulator
+                config = replace(real_car_config(noise), rescue_after=0.0)
+            else:
+                config = SimConfig(seed=seed, camera=CameraConfig(noise_seed=noise))
             car = Simulator(track, style, config=config, share=self.cars[0] if i else None)
             car.color = COLORS[i]
+            car.camera.coarse_room = real
             self.cars.append(car)
         self.track = self.cars[0].track
         self.on_track = [True] * cars        # a car that finished is taken off the track
@@ -61,14 +69,15 @@ class World:
 
     def pictures(self) -> list:
         """What every car sees now; None for a car that is not on the track. In parallel, to be fast enough."""
-        return list(self._pool.map(lambda i: self.cars[i].render() if self.on_track[i] else None, range(len(self.cars))))
+        return list(self._pool.map(lambda i: self.cars[i]._picture() if self.on_track[i] else None, range(len(self.cars))))
 
-    def advance(self, commands, dt: float):
-        """Move all the cars `dt` seconds. commands: (wheel, speed) of every car. Returns a Contact or None."""
+    def advance(self, commands, dt: float, raw=None):
+        """Move all the cars `dt` seconds. commands: (wheel, speed) of every car; raw: the bytes of every car that came
+        over the network, for real cars. Returns a Contact or None."""
         before = [(c.car.state.x, c.car.state.y, c.car.state.heading) for c in self.cars]
         for i, car in enumerate(self.cars):
             if self.on_track[i]:
-                car.advance(*commands[i], dt)
+                car.advance(*commands[i], dt, raw[i] if raw else None)
         self.time += dt
         return self._contact(before) if all(self.on_track) and len(self.cars) == 2 else None
 

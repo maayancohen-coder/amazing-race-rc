@@ -6,11 +6,13 @@ from pathlib import Path
 
 from PySide6.QtCore import QSettings, QStandardPaths, Qt, QThread, Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow,
+from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
                                QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
 from amazing_race import __version__
 from amazing_race.app.check import check_driver
+from amazing_race.app.join_window import JoinWindow, clean_address
+from amazing_race.app.live_window import LiveWindow
 from amazing_race.app.pictures import to_pixmap
 from amazing_race.app.race_window import RaceWindow
 from amazing_race.race.driver_process import DriverError
@@ -21,7 +23,9 @@ TITLE = "The Amazing Race"
 # the folder of the program: PyInstaller unpacks the files to sys._MEIPASS
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
 TEMPLATE = ROOT / "drivers" / "template_driver.py"
-BUILT_IN = {"Ex4 lane follower": ROOT / "drivers" / "ex4_driver.py", "Template": TEMPLATE}
+BUILT_IN = {"Racer": ROOT / "drivers" / "racer_driver.py",
+            "Ex4 lane follower": ROOT / "drivers" / "ex4_driver.py", "Template": TEMPLATE}
+NETWORK_DRIVERS = {"Ex4 for the real car": ROOT / "drivers" / "ex4_real_driver.py"}     # made for the camera of the real car
 ICON = ROOT / "packaging" / "app.ico"
 
 STYLE = """
@@ -31,12 +35,12 @@ QLabel#quiet { color: #93a0ad; }
 QFrame#card { background: #1c222a; border-radius: 10px; }
 QFrame#card QLabel { background: transparent; }
 QLabel#result { font-size: 16px; }
-QPushButton, QComboBox { background: #2a323c; border: 1px solid #3a4550; border-radius: 6px; padding: 8px 16px; }
+QPushButton, QComboBox, QLineEdit { background: #2a323c; border: 1px solid #3a4550; border-radius: 6px; padding: 8px 16px; }
 QPushButton:hover, QComboBox:hover { background: #35404c; }
-QPushButton:focus, QComboBox:focus { border-color: #ffb000; }
+QPushButton:focus, QComboBox:focus, QLineEdit:focus { border-color: #ffb000; }
 QPushButton#main { background: #ffb000; color: #14181d; font-weight: 600; border: none; }
 QPushButton#main:hover { background: #ffc23d; }
-QPushButton:disabled { background: #232a32; color: #66717d; }
+QPushButton:disabled, QPushButton#main:disabled { background: #232a32; color: #66717d; }
 """
 
 
@@ -86,6 +90,7 @@ class MainWindow(QMainWindow):
         for level, names in Track.by_level().items():
             for name in names:
                 self.tracks.addItem(f"{LEVELS[level]}: {name.replace('_', ' ')}", name)
+        self.tracks.setCurrentIndex(self.tracks.findData("class_mat"))       # the real one
         self.tracks.currentIndexChanged.connect(lambda: self.show_track(self.tracks.currentData()))
         self.track_facts = QLabel()
         self.track_facts.setObjectName("quiet")
@@ -111,12 +116,11 @@ class MainWindow(QMainWindow):
         for name, path in BUILT_IN.items():
             self.red.addItem(name, str(path))
             self.blue.addItem(name, str(path))
-        self.blue.setCurrentIndex(2)
+        self.blue.setCurrentIndex(self.blue.findText("Ex4 lane follower"))
         for laps in (1, 3, 5, 10):
             self.laps.addItem(f"{laps} lap{'s' * (laps > 1)}", laps)
         self.laps.setCurrentIndex(1)
-        self.race_button = QPushButton("Start the race")
-        self.race_button.setObjectName("main")
+        self.race_button = QPushButton("Race on this computer")
         self.race_button.clicked.connect(self.start_race)
         self.race_window = None
         race = QHBoxLayout()
@@ -125,6 +129,34 @@ class MainWindow(QMainWindow):
             race.addWidget(box)
         race.addStretch()
         race.addWidget(self.race_button)
+
+        self.live_button = QPushButton("Open the car to the network")
+        self.live_button.setObjectName("main")
+        self.live_button.clicked.connect(self.open_to_network)
+        live_text = QLabel("Host: this computer becomes the car, on the track above. Others connect to it.")
+        live_text.setObjectName("quiet")
+        live = QHBoxLayout()
+        live.addWidget(live_text)
+        live.addStretch()
+        live.addWidget(self.live_button)
+        self.address, self.guest = QLineEdit(), QComboBox()
+        self.address.setPlaceholderText("Address from the host")
+        self.address.setAccessibleName("Address of the car")
+        self.address.setMinimumWidth(270)
+        self.address.returnPressed.connect(self.join)
+        self.guest.setAccessibleName("Your driver")
+        for name, path in NETWORK_DRIVERS.items():
+            self.guest.addItem(name, str(path))
+        self.join_button = QPushButton("Join a race")
+        self.join_button.setObjectName("main")
+        self.join_button.clicked.connect(self.join)
+        self.join_window = None
+        guest = QHBoxLayout()
+        for part in (QLabel("Guest:"), self.address, QLabel("Your driver"), self.guest):
+            guest.addWidget(part)
+        guest.addStretch()
+        guest.addWidget(self.join_button)
+        live_card = self._card(live, guest)
 
         self.load_button = QPushButton("Load a driver...")
         self.load_button.clicked.connect(self.choose_driver)
@@ -147,6 +179,7 @@ class MainWindow(QMainWindow):
         page.setSpacing(16)
         page.addLayout(header)
         page.addWidget(track_card)
+        page.addWidget(live_card)
         page.addWidget(driver_card)
         body = QWidget()
         body.setLayout(page)
@@ -217,11 +250,12 @@ class MainWindow(QMainWindow):
 
     def show_command(self, name: str, wheel: float, speed: float):
         """The driver works: it can race now, and Red gets it."""
-        for box in (self.red, self.blue):
+        for box in (self.red, self.blue, self.guest):
             index = box.findData(self.checker.path)
             if index < 0:
                 box.addItem(f"{name} ({self.file_name})", self.checker.path)
-        self.red.setCurrentIndex(self.red.findData(self.checker.path))
+        for box in (self.red, self.guest):
+            box.setCurrentIndex(box.findData(self.checker.path))
         self.result.setText(f"{name} is ready. At the start line it answers: Wheel {wheel:.0f} %, Speed {speed:.0f} %")
 
     def start_race(self):
@@ -229,14 +263,40 @@ class MainWindow(QMainWindow):
         boxes = [box for box in (self.red, self.blue) if box.currentData() is not None]
         self.race_window = RaceWindow([box.currentData() for box in boxes], [box.currentText() for box in boxes],
                                       {"track": self.tracks.currentData(), "laps": self.laps.currentData()})
+        self._show_race()
+
+    def open_to_network(self):
+        """Be the car for other computers."""
+        self.race_window = LiveWindow({"track": self.tracks.currentData(), "laps": self.laps.currentData()})
+        self._show_race()
+
+    def join(self):
+        """Drive a car in the network. This also works while this computer is the host."""
+        address = clean_address(self.address.text())
+        if not address:
+            self.result.setText("Write the address that the host sees in the window of the car.")
+            return
+        self.join_window = JoinWindow(address, self.guest.currentData(), self.guest.currentText())
+        self.join_window.setWindowIcon(self.windowIcon())
+        self.join_button.setEnabled(False)
+        self.join_window.destroyed.connect(self._join_closed)
+        self.join_window.show()
+
+    def _join_closed(self):
+        self.join_window = None
+        self.join_button.setEnabled(True)
+
+    def _show_race(self):
         self.race_window.setWindowIcon(self.windowIcon())
         self.race_button.setEnabled(False)              # one race at a time: two would make each other late
+        self.live_button.setEnabled(False)
         self.race_window.destroyed.connect(self._race_closed)
         self.race_window.show()
 
     def _race_closed(self):
         self.race_window = None
         self.race_button.setEnabled(True)
+        self.live_button.setEnabled(True)
 
     def show_error(self, text: str):
         """The driver does not work: say why."""
@@ -262,6 +322,9 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         """End a race and wait for a running check, so that no driver process stays behind."""
+        if self.join_window is not None:
+            self.join_window.destroyed.disconnect(self._join_closed)
+            self.join_window.close()
         if self.race_window is not None:
             self.race_window.destroyed.disconnect(self._race_closed)
             self.race_window.close()

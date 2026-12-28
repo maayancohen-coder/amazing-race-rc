@@ -8,6 +8,7 @@
 
 import math
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from amazing_race.api import Command, Observation
 from amazing_race.race.driver_process import ANSWER_SECONDS, DriverError
@@ -24,31 +25,33 @@ class Heat:
     """A race from the start to the end. The drivers are started DriverProcess objects, one for every car."""
 
     def __init__(self, track: str, drivers, laps: int = 3, time_limit: float = 120.0, style: str = None,
-                 front: int = 0, seed: int = None, answer_limit: float = ANSWER_LIMIT):
-        """front: the car that starts in front. laps None = drive until the time is over (time trial)."""
-        self.world = World(track, style, len(drivers), front, seed)
+                 front: int = 0, seed: int = None, answer_limit: float = ANSWER_LIMIT, detector=None):
+        """front: the car that starts in front. laps None = drive until the time is over (time trial).
+        detector: a vision.Detector; None = the drivers get empty lists."""
+        self.world = self._make_world(track, style, len(drivers), front, seed)
         self.drivers = drivers
         self.laps, self.time_limit, self.answer_limit = laps, time_limit, answer_limit
         self.results = [CarResult(laps) for _ in drivers]
         self.commands = [Command() for _ in drivers]
         self.driving = [True] * len(drivers)
-        self.frame = 0
+        self.frame, self.time = 0, 0.0                # time: simulated, since the start [s]
         self._stuck = [0.0] * len(drivers)            # how long the car is off the track or standing [s]
         self._index = [c._index for c in self.world.cars]
         n, spacing = len(self.world.track.centerline), self.world.track.SPACING
         for result, i in zip(self.results, self._index):
             result.distance = (i - n if i > n / 2 else i) * spacing       # the car behind starts before the line
         self.pictures = self.world.pictures()
+        self.detector = detector
+        self._yolo = ThreadPoolExecutor(len(drivers))
+        self.seen = [self._detect(p) for p in self.pictures]         # (opponents, obstacles) of every car
         for i, driver in enumerate(drivers):
             try:
                 driver.reset()
             except DriverError as error:
                 self._fail(i, error)
 
-    @property
-    def time(self) -> float:
-        """Simulated time since the start [s]."""
-        return self.frame * DT
+    def _make_world(self, *options) -> World:
+        return World(*options)
 
     @property
     def over(self) -> bool:
@@ -62,19 +65,29 @@ class Heat:
         self._ask_drivers()
         if not any(self.driving):
             return False
-        contact = self.world.advance([(c.wheel, c.speed) for c in self.commands], DT)
+        # YOLO works while the next pictures are drawn, or a frame would take too long. So the boxes that the drivers get
+        # belong to the picture before theirs; only at the start they belong to the same one. It does not work at the
+        # same time as the drivers: it would take the processor from them and make them late
+        later = [self._yolo.submit(self._detect, p) for p in self.pictures]
+        self._move(DT)
+        if self.over:
+            return False
+        self.pictures = self.world.pictures()
+        self.seen = [job.result() for job in later]
+        return True
+
+    def _move(self, dt: float, raw=None):
+        """Move the cars and check the rules. raw: see World.advance."""
+        contact = self.world.advance([(c.wheel, c.speed) for c in self.commands], dt, raw)
         self.frame += 1
+        self.time += dt
         if contact is not None:
             for i, result in enumerate(self.results):
                 result.contacts += 1
                 result.penalties += contact.from_behind == i
         for i in range(len(self.drivers)):
             if self.driving[i]:
-                self._check(i)
-        if self.over:
-            return False
-        self.pictures = self.world.pictures()
-        return True
+                self._check(i, dt)
 
     # ------------------------------------------------------------------------------------------------- drivers
     def _ask_drivers(self):
@@ -85,7 +98,7 @@ class Heat:
         for i, driver in enumerate(self.drivers):
             if self.driving[i]:
                 try:
-                    driver.ask(Observation(self.pictures[i], self.time, DT))
+                    driver.ask(Observation(self.pictures[i], self.time, DT, *self.seen[i]))
                     waiting.append(i)
                 except DriverError as error:
                     self._fail(i, error)
@@ -101,6 +114,10 @@ class Heat:
             else:
                 self.commands[i] = command
 
+    def _detect(self, picture) -> tuple:
+        """(opponents, obstacles) in the picture of one car."""
+        return ([], []) if self.detector is None or picture is None else self.detector.detect(picture)
+
     def _fail(self, i: int, error: Exception):
         """The driver is out of the heat (FR-16)."""
         self.results[i].error = str(error)
@@ -113,14 +130,14 @@ class Heat:
         self.world.remove(i)
 
     # --------------------------------------------------------------------------------------------------- rules
-    def _check(self, i: int):
+    def _check(self, i: int, dt: float):
         """Laps, distance, off the track, the finish line."""
         car, result = self.world.cars[i], self.results[i]
         state = car.state
         direction = self.world.track.heading[car._index]
         wrong_way = math.cos(state.heading - direction) < 0          # after a contact a car can point backwards
-        stuck = state.lane_departure or wrong_way or abs(state.speed_mps) < STANDING
-        self._stuck[i] = self._stuck[i] + DT if stuck else 0.0
+        stuck = state.lane_departure or wrong_way or self._stands(i)
+        self._stuck[i] = self._stuck[i] + dt if stuck else 0.0
         if not (state.lane_departure or wrong_way):
             car._last_good = car._index
         if self._stuck[i] >= PUT_BACK_AFTER - 1e-9:
@@ -137,6 +154,10 @@ class Heat:
             result.finish_time = self.time
             self._stop(i)
 
+    def _stands(self, i: int) -> bool:
+        return abs(self.world.cars[i].state.speed_mps) < STANDING
+
     def close(self):
         """Free the world. The drivers stay, for the next heat."""
         self.world.close()
+        self._yolo.shutdown(wait=False)

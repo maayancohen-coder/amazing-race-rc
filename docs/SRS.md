@@ -5,6 +5,7 @@
 |---|---|---|
 | 0.1 | 2026-12-28 | First draft, after the meeting with the lecturer: the project is an installable simulator |
 | 0.2 | 2026-12-28 | Tracks have levels, hills and obstacles (FR-41 to FR-45) |
+| 0.4 | 2026-12-28 | Change of the main idea: the app is a car on the network. Everybody runs the algorithm on their own computer and connects like to the real car (section 3.0, FR-50 to FR-59). Loading a driver file stays, as a second way |
 | 0.3 | 2026-12-28 | YOLO finds obstacles too (FR-46). Race rules in detail: a car that points the wrong way is put back, penalties count in the time of a heat |
 
 Priority: **M** = must be in v1.0.0. **S** = should, only after every M works. **L** = later.
@@ -20,8 +21,7 @@ simulator, the same rules, and a direct race between two algorithms.
 A desktop app, installed from a GitHub Release. The user loads one or two driving algorithms, chooses a track
 and a race type, watches the race and gets the results.
 
-**Out of scope for v1.0.0:** driving the real car (done in Ex4), more than two cars, racing over a network,
-training algorithms inside the app, a phone version.
+**Out of scope for v1.0.0:** driving the real car (done in Ex4), more than two cars, connecting over the internet, training algorithms inside the app, a phone version.
 
 ### 1.3 Definitions
 | Term | Meaning |
@@ -56,6 +56,22 @@ training algorithms inside the app, a phone version.
 - C-5: The licenses of everything inside the installer must allow publishing it (see Section 7).
 
 ## 3. Functional Requirements
+
+### 3.0 The Simulated Car on the Network
+The computer that runs the app takes the place of the real car. A program that drives the real car cannot tell the difference.
+
+| ID | Pri | Requirement |
+|---|---|---|
+| FR-50 | M | The app shall offer the video of a car like the real one: RTSP, `/live/ch00_1`, port 554, H.264, 1280 x 720, over UDP or TCP |
+| FR-51 | M | The app shall accept the commands of the real car: UDP, port 23458, 16 bytes. Packets with a wrong checksum are ignored |
+| FR-52 | M | A program for the real car shall work without any change, except for the address |
+| FR-53 | M | The car shall move and see like the real car, as it was measured in Ex4, including the video delay of 0.19 s. Tracks with hills use the simple car |
+| FR-54 | M | When no command comes for 0.5 seconds, the car shall stop |
+| FR-55 | M | Two programs from two computers shall drive two cars on the same track. The first one gets red, the second one blue |
+| FR-56 | M | Everybody can drive freely until the host starts a race. In a race the cars are held until the countdown is over; the rules of section 3.7 apply, with one heat |
+| FR-57 | M | The window shall show the address to connect to, who is connected, and if video and commands arrive |
+| FR-58 | S | The app shall take the address 172.16.11.1 itself, with a WiFi network of its own, so that not even the address has to change |
+| FR-59 | M | The app shall also be the other side: the user writes the address of a car, chooses a driver file and drives, with no other program. The car stands until the user presses Drive |
 
 ### 3.1 Installation and Release
 | ID | Pri | Requirement |
@@ -169,4 +185,5 @@ training algorithms inside the app, a phone version.
 | 1 | The Ultralytics YOLO package is AGPL-3.0, and this repository is MIT | Change this repository to AGPL-3.0 before the first release that includes YOLO. Alternative that keeps MIT: YOLOX (Apache-2.0) |
 | 2 | Does the lecturer want YOLO inside every student's algorithm, or as a service of the simulator? | The simulator runs YOLO and gives the result to the drivers. A driver may also ignore it and use its own detection |
 | 4 | Hills are simulated with the ideal car only: the real car was never measured on a hill | The limit of 8 % is a choice for the simulator, not a measurement of the real car |
+| 6 | The real car sends only video, so over the network every program needs its own YOLO | Our driver runs YOLO by itself. Ask the lecturer if this is what he means |
 | 3 | Official submission date and format | Internal goal: v1.0.0 on Saturday, 2027-01-02 |

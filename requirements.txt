@@ -3,6 +3,8 @@ numpy>=1.24
 opencv-python-headless>=4.8
 PySide6-Essentials>=6.6
 onnxruntime>=1.17
+# the video of the simulated car (H.264)
+av>=14
 # tests and packaging
 pytest>=7
 pyinstaller>=6

@@ -32,7 +32,12 @@ mean that the car is closer.
 | `wheel` | 0 = full left, 50 = straight, 100 = full right |
 | `speed` | -50 = reverse, 0 = stop, 100 = full speed |
 
-> YOLO is not connected yet (milestone M3): until then both lists are always empty.
+> YOLO works while the next picture is drawn, so the boxes belong to the picture **before** this one (40 ms older). Things
+> narrower than 8 pixels are not reported.
+
+**How far is it?** An obstacle and a car are both about 4 cm wide, so the width of the box tells the distance. The camera
+sees 120 degrees in 640 pixels (5.33 pixels for a degree), is 3.5 cm above the road and looks 3 degrees up. A complete
+example is `place_of` in [`drivers/racer_driver.py`](../drivers/racer_driver.py).
 
 ## Hills and Obstacles
 

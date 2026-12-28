@@ -46,13 +46,18 @@ class Car:
         """Keep Wheel in 0..100 % and Speed in -max_reverse..100 %."""
         return min(max(wheel, 0.0), 100.0), min(max(speed, -max_reverse), 100.0)
 
-    def step(self, wheel: float, speed: float, dt: float, on_step=None, grade: float = 0.0) -> CarState:
+    def step(self, wheel: float, speed: float, dt: float, on_step=None, grade: float = 0.0,
+             raw: tuple = None) -> CarState:
         """grade: how steep the road is where the car points (0.08 = 8 cm up per meter; the ideal car only).
-        on_step(h, state) is called after every small step of the real car's motion."""
+        on_step(h, state) is called after every small step of the real car's motion.
+        raw: the (steering, throttle) bytes that came over the network, for the real car instead of wheel and speed."""
         cfg, st = self.cfg, self.state
         wheel, speed = self.clamp_commands(wheel, speed, cfg.max_reverse)
         if self.real is not None:
-            self.real.command(wheel, speed)
+            if raw is not None:
+                self.real.command_bytes(*raw)
+            else:
+                self.real.command(wheel, speed)
             self.real.move(st, dt, on_step)
             st.steer = -math.atan(self.real.curve * cfg.wheelbase)
             st.sliding = False

@@ -27,12 +27,15 @@ a = Analysis(
     datas=[
         (os.path.join(ROOT, "amazing_race", "sim", "tracks"), "amazing_race/sim/tracks"),
         (os.path.join(ROOT, "amazing_race", "driving", "profiles.json"), "amazing_race/driving"),
+        (os.path.join(ROOT, "amazing_race", "vision", "detector.onnx"), "amazing_race/vision"),
         (os.path.join(ROOT, "drivers"), "drivers"),
         (os.path.join(ROOT, "packaging", "app.ico"), "packaging"),
         (os.path.join(ROOT, "LICENSE"), "."),
     ],
     hiddenimports=collect_submodules("amazing_race") + ["onnxruntime"] + standard,
-    excludes=["tkinter", "pytest", "PyInstaller"],
+    # the training tools (requirements-train.txt) may be installed here too: they are gigabytes, and the app does not use them
+    excludes=["tkinter", "pytest", "PyInstaller", "torch", "torchvision", "ultralytics", "onnx", "scipy", "matplotlib",
+              "pandas", "polars", "sympy"],
 )
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, exclude_binaries=True, name="AmazingRace", console=False,

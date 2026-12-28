@@ -227,3 +227,8 @@ __marimo__/
 
 # Videos of races
 race*.mp4
+
+# Training: the pictures are made again with make_dataset.py
+training/data/
+training/runs/
+*.pt

@@ -23,17 +23,23 @@ def smoke_test(result_file: str) -> int:
 
         from amazing_race import __version__
         from amazing_race.app.check import check_driver, first_picture
-        from amazing_race.app.window import ICON, TEMPLATE
+        from amazing_race.app.window import ICON, NETWORK_DRIVERS, TEMPLATE
         from amazing_race.driving.profile import profile_config
+        from amazing_race.link.video import Encoder
         from amazing_race.sim.track import Track
+        from amazing_race.vision.detector import Detector
 
         lines.append(f"version {__version__}, numpy {numpy.__version__}, cv2 {cv2.__version__}, "
                      f"onnxruntime {onnxruntime.__version__}")
         profile_config()
+        assert Encoder().encode(numpy.zeros((360, 640, 3), numpy.uint8), 0, key=True), "no video"
+        Detector()                       # the YOLO model is there and can be loaded
         assert ICON.is_file(), "the icon is missing"
         lines.append("tracks: " + ", ".join(Track.available()))
         picture = first_picture("class_mat")
         lines.append(f"template driver: {check_driver(TEMPLATE, picture)}")
+        for path in NETWORK_DRIVERS.values():
+            lines.append(f"network driver: {check_driver(path, picture)}")
         # a driver from outside that uses modules the app itself does not use, and print()
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "outside_driver.py"

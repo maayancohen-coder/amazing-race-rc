@@ -1,7 +1,7 @@
 """A time trial or a match of two heats, also from the command line:
 
     python -m amazing_race.race.match drivers/ex4_driver.py                                   time trial
-    python -m amazing_race.race.match drivers/ex4_driver.py drivers/template_driver.py        two heats
+    python -m amazing_race.race.match drivers/racer_driver.py drivers/ex4_driver.py           two heats
     options: --track oval  --laps 3  --time 120  --style white  --seed 1  --video race.mp4
 """
 
@@ -16,6 +16,7 @@ from amazing_race.race.heat import Heat
 from amazing_race.race.rules import heat_winner, match_winner
 from amazing_race.sim.track import Track
 from amazing_race.sim.world import COLOR_NAMES, side_by_side
+from amazing_race.vision.detector import Detector
 
 
 def run_match(paths, track: str = "oval", on_frame=None, **options):
@@ -24,6 +25,7 @@ def run_match(paths, track: str = "oval", on_frame=None, **options):
     on_frame(heat number, heat) is called for every frame. Returns (names, results of every heat, winner).
     Raises DriverError when a file cannot be loaded."""
     cv2.setNumThreads(1)                              # every car has its own drawing thread (World.pictures)
+    detector = Detector()
     drivers = [DriverProcess(p) for p in paths]
     try:
         for driver in drivers:
@@ -33,7 +35,7 @@ def run_match(paths, track: str = "oval", on_frame=None, **options):
             for driver in drivers:
                 if not driver.running:                # it failed in the last heat: it gets another chance
                     driver.start()
-            heat = Heat(track, drivers, front=number, **options)
+            heat = Heat(track, drivers, front=number, detector=detector, **options)
             try:
                 more = True
                 while more:

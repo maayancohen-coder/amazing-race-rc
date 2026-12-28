@@ -128,7 +128,11 @@ class RealCarMotion:
 
     def command(self, wheel: float, speed: float):
         """Remember a command; it starts to work after ACTUATION_DELAY."""
-        steer, throttle = self.last_bytes = self.to_bytes(wheel, speed, self.link)
+        self.command_bytes(*self.to_bytes(wheel, speed, self.link))
+
+    def command_bytes(self, steer: int, throttle: int):
+        """The same with the bytes that the car gets over WiFi."""
+        self.last_bytes = steer, throttle
         self.pending.append([ACTUATION_DELAY, steer, throttle - self.link.throttle_stop])
 
     def move(self, st, dt: float, on_step=None):

@@ -26,7 +26,7 @@ testing and small fixes only.
 
 **Tracks with levels** (added on 28.12)
 - [x] 23. Levels, hills (up to 8 %) and obstacles; four new tracks: hill, two hills, slalom, mountain
-- [ ] 24. A built-in driver that goes around obstacles (with task 16)
+- [x] 24. A built-in driver that goes around obstacles (with task 16)
 
 **M2 Two cars, loaded drivers**
 - [x] 7. `World`: one track, two cars, one clock, parallel rendering
@@ -35,12 +35,21 @@ testing and small fixes only.
 - [x] 10. Race rules: laps, contact, penalty, put back, two heats, winner
 - [x] 11. Built-in driver 1: the Ex4 lane follower
 
+**The car on the network** (new main idea, 28.12)
+- [x] 25. Video server and commands like the real car; tests with the Ex4 client
+- [x] 26. Race in real time between two programs; window with the address and the connections
+- [x] 26b. Join a race from the app itself, with a driver file
+- [ ] 27. Try it between two real computers, and in the network of the university
+- [ ] 28. Racer (with YOLO) as a program that connects over the network
+- [ ] 29. Own WiFi network with the address 172.16.11.1 (FR-58)
+- [ ] 30. Version for Mac (later)
+
 **M3 YOLO**
 - [ ] 12. Measure the speed of a small YOLO model in ONNX Runtime on the laptop
-- [ ] 13. Script that makes labeled pictures from the simulator
-- [ ] 14. Train, export to ONNX, evaluate on tracks that were not in the training
-- [ ] 15. Detections in the observation, box on the video
-- [ ] 16. Built-in driver 2: slows down behind the opponent, overtakes when there is room
+- [x] 13. Script that makes labeled pictures from the simulator
+- [x] 14. Train, export to ONNX, evaluate on tracks that were not in the training
+- [x] 15. Detections in the observation, box on the video
+- [x] 16. Built-in driver 2: slows down behind the opponent, overtakes when there is room
 
 **M4 The app**
 - [x] 17. Start screen: drivers, track, race type (the colors of the track are still missing)

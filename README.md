@@ -7,10 +7,31 @@ algorithm, choose a track, and let it race against the clock or against another 
 >
 > **Works now:** choose one of 9 tracks and two drivers (ours or your own file), and watch them race: the camera of every
 > car, a map, laps, contacts, penalties, and a winner after two heats. Start it with `python -m amazing_race`.
-> **Next:** YOLO detection of the other car and of obstacles.
+> YOLO finds the other car and the obstacles, and our driver `Racer` uses it to go around them.
+> **Next:** the first release with an installer.
 
 ![The main window: a track and two drivers](docs/images/window.png)
 ![The race: two cameras, laps and times, and the map](docs/images/race.png)
+
+## The Simulated Car
+
+The app turns your computer into the car of the course. Everybody runs their own algorithm on their own computer and connects
+to it exactly as to the real car: the same video, the same commands. The program does not know that the car is simulated.
+
+![The simulated car: a program drives the red car over the network](docs/images/network.png)
+![A guest drives the car of another computer](docs/images/join.png)
+
+1. Start the app, choose a track, and press **Open the car to the network**. The window shows the address of the car.
+2. Another computer connects. There are two ways:
+   - **With this app:** write the address next to **Guest**, choose a driver, press **Join a race** and then **Drive**.
+     The host can join its own race too, with the address `127.0.0.1`.
+   - **With a program for the real car:** write this address instead of `172.16.11.1`. With our Ex4 program:
+     `python -m src.drive --vehicle real --ip 192.168.1.20 --rtsp rtsp://192.168.1.20/live/ch00_1`
+3. Two computers can connect: the first one drives the red car, the second one the blue car. **Start the race** when both
+   are ready.
+
+The computers must be in the same network. Windows asks once if the app may use the network: allow it. Use only networks
+that you trust, because everybody in the network can connect, as with the real car.
 
 ## What It Will Do in v1.0.0
 

@@ -15,8 +15,26 @@ from amazing_race.race.rules import heat_winner
 from amazing_race.sim.world import COLOR_NAMES, COLORS
 
 VIEW = (448, 252)                # the camera of a car on the screen [px]
-MAP = 340                        # the width of the map [px]
+MAP, MAP_HEIGHT = 340, 200       # the most that the map takes [px]
 COUNTDOWN = 3                    # seconds before every heat
+
+
+def with_boxes(picture, opponents, obstacles):
+    """The camera picture in the size of the window, with what YOLO found (FR-27)."""
+    small = cv2.resize(picture, VIEW, interpolation=cv2.INTER_AREA)
+    scale = VIEW[0] / picture.shape[1]
+    for boxes, color in ((obstacles, (0, 200, 255)), (opponents, (80, 230, 60))):
+        for b in boxes:
+            corner = int(b.x1 * scale), int(b.y1 * scale)
+            cv2.rectangle(small, corner, (int(b.x2 * scale), int(b.y2 * scale)), color, 2)
+            cv2.putText(small, f"{b.confidence:.0%}", (corner[0], corner[1] - 4), 0, 0.4, color, 1, cv2.LINE_AA)
+    return small
+
+
+def fitted(picture):
+    """A tall map, smaller."""
+    scale = min(1.0, MAP_HEIGHT / picture.shape[0])
+    return cv2.resize(picture, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else picture
 
 
 class Stopped(Exception):
@@ -97,8 +115,8 @@ class RaceThread(QThread):
                          "late": result.late_frames, "driving": heat.driving[i], "finish": result.finish_time,
                          "error": result.error})
         self.frame.emit({"heat": number, "time": heat.time, "text": text, "cars": cars, "laps": heat.laps,
-                         "pictures": [p if p is None else cv2.resize(p, VIEW, interpolation=cv2.INTER_AREA)
-                                                                 for p in heat.pictures], "map": heat.world.render_topdown(MAP)})
+                         "pictures": [None if p is None else with_boxes(p, *seen)
+                                                                 for p, seen in zip(heat.pictures, heat.seen)], "map": fitted(heat.world.render_topdown(MAP))})
 
 
 class RaceWindow(QWidget):
@@ -119,7 +137,7 @@ class RaceWindow(QWidget):
         self.headline.setTextFormat(Qt.TextFormat.PlainText)
         self.pause_button = QPushButton("Pause")
         self.pause_button.clicked.connect(self.toggle_pause)
-        again = QPushButton("Restart")
+        self.again_button = again = QPushButton("Restart")
         again.clicked.connect(self.restart)
         close = QPushButton("Close")
         close.clicked.connect(self.close)
@@ -129,13 +147,13 @@ class RaceWindow(QWidget):
         for button in (self.pause_button, again, close):
             top.addWidget(button)
 
-        self.views, self.facts = [], []
+        self.views, self.facts, self.titles = [], [], []
         cars = QHBoxLayout()
         cars.setSpacing(16)
         for i, name in enumerate(names):
             cars.addWidget(self._car_card(i, name))
         self.map_view = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
-        self.map_view.setMinimumSize(MAP, 170)
+        self.map_view.setFixedSize(MAP, MAP_HEIGHT)
         self.summary = QLabel()
         self.summary.setTextFormat(Qt.TextFormat.PlainText)
         self.summary.setWordWrap(True)
@@ -174,6 +192,7 @@ class RaceWindow(QWidget):
             grid.addWidget(value, row, column + 1)
             values[fact] = value
         inside.addLayout(grid)
+        self.titles.append(title)
         self.views.append(view)
         self.facts.append(values)
         return card
@@ -186,11 +205,14 @@ class RaceWindow(QWidget):
         self.summary.setText("")
         self.pause_button.setText("Pause")
         self.pause_button.setEnabled(True)
-        self.race = RaceThread(self.paths, self.options, self, self.countdown)
+        self.race = self._make_race()
         self.race.frame.connect(self.show_frame)
         self.race.done.connect(self.show_result)
         self.race.failed.connect(self.show_error)
         self.race.start()
+
+    def _make_race(self) -> RaceThread:
+        return RaceThread(self.paths, self.options, self, self.countdown)
 
     def _end_race(self):
         if self.race is not None:
@@ -217,7 +239,7 @@ class RaceWindow(QWidget):
                                                              f["cars"][i]["finish"] or -f["cars"][i]["distance"]))
         for i, car in enumerate(f["cars"]):
             self._draw_camera(i, car, f["pictures"][i])
-            values = {"Lap": f"{min(car['laps'] + 1, f['laps'])} / {f['laps']}", "Lap time": f"{car['lap_time']:.1f} s",
+            values = {"Lap": f"{min(car['laps'] + 1, f['laps'])} / {f['laps']}" if f["laps"] else str(car["laps"] + 1), "Lap time": f"{car['lap_time']:.1f} s",
                       "Best lap": "-" if car["best"] is None else f"{car['best']:.2f} s",
                       "Place": str(order.index(i) + 1), "Wheel": f"{car['wheel']:.0f} %", "Speed": f"{car['speed']:.0f} %",
                       "Contacts": str(car["contacts"]), "Penalties": f"{car['penalties']} x 3 s", "Off track": str(car["off"]),

@@ -81,8 +81,6 @@ class Simulator:
         self.terrain = share.terrain if share is not None else Terrain(self.track) if self.track.hills else None
         if self.terrain and (self.realistic or self.cfg.car.measured):
             raise ValueError("The real car was never measured on a hill: tracks with hills need the ideal car")
-        if share is not None and self.realistic:
-            raise ValueError("Two cars in one world need the ideal car")
         self._rng = np.random.default_rng(self.cfg.seed)
         self._minimap = None
         self.reset()
@@ -137,8 +135,8 @@ class Simulator:
         x, y, heading, yaw_rate = self._pose_at(self.state.time - self.cfg.camera.delay)
         room = self.room or Room(self.track.mat)
         frame = self.camera.render_real(self._textures, self.origin, room, x, y, heading, yaw_rate, self.floor_color)
-        if self.track.obstacles:
-            self.camera.draw_things(frame, self._things(x, y, heading))
+        if self.track.obstacles or self.others:
+            self.camera.draw_things(frame, self._things(x, y, heading, self.state.time - self.cfg.camera.delay))
         if self._broken:
             self._broken -= 1
             frame = self.camera.compress(frame, broken=True)
@@ -171,16 +169,19 @@ class Simulator:
         self.advance(wheel, speed, dt)
         return self._picture(), self.state
 
-    def advance(self, wheel: float, speed: float, dt: float):
-        """Drive `dt` seconds without making a picture; returns the state."""
+    def advance(self, wheel: float, speed: float, dt: float, raw: tuple = None):
+        """Drive `dt` seconds without making a picture; returns the state. raw: see Car.step."""
         wheel, speed = Car.clamp_commands(wheel, speed, self.cfg.car.max_reverse)
         st = self.state
         self.last_dt = dt
         if self.car.real is not None:
             on_step, timeout = self._remember_pose(st.time), self.cfg.link.command_timeout
-            car = self.car.step(wheel, speed, min(dt, timeout), on_step)
+            car = self.car.state
+            before, was_free = (car.x, car.y, car.heading), not self._touches(car.x, car.y, car.heading)
+            car = self.car.step(wheel, speed, min(dt, timeout), on_step, raw=raw)
             if dt > timeout:                # no picture, no new command: the car stops by itself
                 car = self.car.step(wheel, 0.0, dt - timeout, on_step)
+            self._stop_at_obstacle(before, was_free)
         else:
             car = self._drive(wheel, speed, dt)
         st.time += dt
@@ -233,11 +234,16 @@ class Simulator:
         was_free = not self._touches(*before)
         grade = self.terrain.grade(*before) if self.terrain else 0.0
         self.car.step(wheel, speed, dt, grade=grade)
+        self._stop_at_obstacle(before, was_free)
+        return car
+
+    def _stop_at_obstacle(self, before, was_free):
+        """The car touched an obstacle in this step: it stands where it was before."""
+        car = self.car.state
         self._blocked = was_free and self._touches(car.x, car.y, car.heading)
         if self._blocked:
             car.x, car.y, car.heading = before
             car.speed = 0.0
-        return car
 
     RESCUE_AHEAD = 0.15              # [m]
 
@@ -300,8 +306,9 @@ class Simulator:
         self._index = index
 
     # ---------------------------------------------------------------- rendering
-    def _things(self, x, y, heading):
-        """The obstacles and the other cars, for FisheyeCamera.draw_things. Where: in this car's frame."""
+    def _things(self, x, y, heading, when: float = None):
+        """The obstacles and the other cars, for FisheyeCamera.draw_things. Where: in this car's frame.
+        when: the picture was taken at this time, so the other cars are drawn where they were then; None = now."""
         c, s = math.cos(heading), math.sin(heading)
         height = self.terrain.height_at if self.terrain else None
         zero = height(x, y) if height else 0.0
@@ -313,12 +320,12 @@ class Simulator:
                   for ob in self.track.obstacles]
         things = [t for t in things if t[0] > 0]            # the ones behind the car cannot be seen
         for other in self.others:
-            st = other.state
-            if where(st.x, st.y)[0] < -0.1:
+            ox, oy, turn = (other.state.x, other.state.y, other.state.heading) if when is None else other._pose_at(when)[:3]
+            if where(ox, oy)[0] < -0.1:
                 continue
-            points = car_points() @ np.array([[math.cos(st.heading), math.sin(st.heading), 0],
-                                              [-math.sin(st.heading), math.cos(st.heading), 0], [0, 0, 1]])
-            wx, wy, up = points[:, 0] + st.x, points[:, 1] + st.y, points[:, 2].copy()
+            points = car_points() @ np.array([[math.cos(turn), math.sin(turn), 0],
+                                              [-math.sin(turn), math.cos(turn), 0], [0, 0, 1]])
+            wx, wy, up = points[:, 0] + ox, points[:, 1] + oy, points[:, 2].copy()
             if height:
                 up += [height(a, b) - zero for a, b in zip(wx, wy)]       # the car lies on the hill
             things.append(CarBody(np.column_stack([*where(wx, wy), up]), other.color))

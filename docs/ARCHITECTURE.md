@@ -19,11 +19,37 @@
 
 ## One Step of a Race (1/25 second of simulated time)
 
-1. The world renders the picture of each car, with the other car in it.
-2. YOLO runs on each picture.
-3. Both drivers get their observation **at the same moment** and work in parallel.
-4. The app waits for both, up to 40 ms. A late driver keeps its last command.
-5. The world moves both cars together, then checks contact, boundaries, laps and the end of the heat.
+1. Both drivers get their picture and the boxes of YOLO **at the same moment** and work in parallel.
+2. The app waits for both, up to 40 ms. A late driver keeps its last command.
+3. The world moves both cars together, then checks contact, boundaries, laps and the end of the heat.
+4. The world draws the next picture of each car. At the same time YOLO works on the pictures of this step, so its boxes
+   are one step old when a driver gets them. It does not work together with the drivers: that made them late.
+
+## The Car on the Network
+
+```
+   another computer                          this computer (the app)
+   +--------------------------+              +-------------------------------------------+
+   | any program that drives  |  <- video -  | link/video.py    RTSP + H.264, port 554   |
+   | the real car, unchanged  |              | link/server.py   who drives which car,    |
+   | (for example Ex4)        |  - bytes ->  |                  race in real time        |
+   +--------------------------+  UDP 23458   | link/protocol.py the 16 bytes             |
+                                             | sim/world.py     two cars, real=True      |
+                                             +-------------------------------------------+
+```
+
+- The protocol comes from Ex4 (`src/car_link.py`). The same file, unchanged, is the client in our tests (`link/ex4_car_link.py`).
+- The bytes go directly into the measured model of the motor and the steering, so a program with another scale of Wheel and
+  Speed also behaves as on the real car.
+- Here the time is real: a program in the network does not wait for us. When this computer is too slow, there are fewer
+  pictures, and the movement stays right.
+- The video delay of the real car is 188 ms. Network and decoder take about 50 ms of it (measured on one computer), and
+  the simulator adds the rest.
+- There is no password, as in the real car. So the app must be used only in a network that you trust, never open to the
+  internet.
+
+Checked on the test machine (28.12.2026): the complete Ex4 program in its mode for the real car passed its connection
+check and drove 3 laps on the class mat in 40.3 s. Two of them at the same time raced to the end.
 
 ## Decisions
 
@@ -38,6 +64,23 @@
 | `opencv-python-headless` | The normal OpenCV package brings its own window library, which can collide with PySide6 |
 | PyInstaller (folder) + Inno Setup | One `Setup.exe`, starts faster than a single-file program |
 | Reuse the simulator of Ex4 | It was measured against the real car and has tests |
+
+## YOLO
+
+YOLO11n (Ultralytics), trained from the published weights on 3000 pictures of the simulator, for 8 rounds. It looks at the
+road part of the picture only (below row 120), 416 x 160 pixels. The labels are made by drawing every picture with and without
+each object (`training/make_dataset.py`), so they are exact, also for objects that are half hidden.
+
+Results on 816 pictures of four tracks that were not in the training (`training/train.py`, `training/evaluate.py`):
+
+| | Result | Requirement |
+|---|---|---|
+| mAP50 | 0.97 | 0.90 |
+| Opponent 0.13 to 0.60 m ahead is found | 100 % of 300 pictures | 95 % |
+| Pictures with nothing in them and a false alarm | 1 of 116 (0.9 %) | 1 % |
+| One detection | 14 ms on the test machine | 20 ms on a laptop (not measured yet) |
+
+These numbers are for the simulator. The model never saw a picture of a real car.
 
 ## Hills
 
@@ -69,7 +112,7 @@ At 25 frames per second there are 40 ms for a frame, so the two pictures are ren
 | mountain (hills and obstacles) | 34 ms | 59 ms |
 
 So on the laptop flat tracks run in real time, and the mountain is shown at about two thirds of real time. The result of
-the race does not change, only the time to watch it. YOLO speed was not measured yet; it is the first task of M3.
+the race does not change, only the time to watch it. See YOLO below for its speed.
 
 ## What Comes From Ex4
 

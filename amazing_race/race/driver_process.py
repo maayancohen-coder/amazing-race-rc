@@ -3,8 +3,12 @@
     app process                         driver process
     DriverProcess.start()   ------->    load the file, create the driver
                             <-------    ready + name, or an error
+    DriverProcess.reset()   ------->    driver.reset()
     DriverProcess.step()    -- obs -->  driver.step(obs)
                             <- cmd ---  Command, or an error
+
+In a race both drivers work at the same time: ask() both, then answer() of both. A driver that is late keeps its old
+command, and gets no new picture until it answered (FR-15).
 
 This protects the race from bugs. It does not protect the computer from harmful code (FR-10).
 """
@@ -14,6 +18,7 @@ import inspect
 import multiprocessing
 import os
 import sys
+import time
 import traceback
 from pathlib import Path
 
@@ -75,6 +80,10 @@ def _serve(path: str, pipe):
             message = pipe.recv()
             if message is None:
                 return
+            if isinstance(message, str):
+                driver.reset()
+                pipe.send(("ready", str(driver.name)))
+                continue
             answer = driver.step(message)
             if not isinstance(answer, Command):
                 raise DriverError(f"step must return a Command, but it returned {type(answer).__name__}.")
@@ -99,12 +108,14 @@ class DriverProcess:
         self.name = Path(path).stem
         self._process = None
         self._pipe = None
+        self._asked_at = None         # when the driver got the picture that it works on now
 
     def start(self) -> "DriverProcess":
         """Start the process and load the file; raises DriverError."""
         if not Path(self.path).is_file():
             raise DriverError(f"The file was not found: {self.path}")
         context = multiprocessing.get_context("spawn")       # the same on Windows and Linux
+        self._asked_at = None
         self._pipe, other_end = context.Pipe()
         self._process = context.Process(target=_serve, args=(self.path, other_end), daemon=True)
         self._process.start()
@@ -114,14 +125,53 @@ class DriverProcess:
 
     def step(self, obs: Observation, seconds: float = ANSWER_SECONDS) -> Command:
         """Ask the driver what to do; raises DriverError."""
+        self._send(obs)
+        return Command(*self._receive(seconds, "The driver did not answer"))
+
+    @property
+    def running(self) -> bool:
+        """The process is there and can be asked."""
+        return self._pipe is not None
+
+    def reset(self):
+        """Before a heat: the driver forgets the last one; raises DriverError."""
+        self._send("reset")
+        self._receive(ANSWER_SECONDS, "reset() did not finish")
+        self._asked_at = None
+
+    def ask(self, obs: Observation) -> bool:
+        """Send the picture and do not wait. False = the driver still works on an older one, so this one is skipped."""
+        if self._asked_at is not None:
+            return False
+        self._send(obs)
+        self._asked_at = time.monotonic()
+        return True
+
+    def answer(self, seconds: float):
+        """Wait up to `seconds` for the command. None = not yet; raises DriverError after an error or ANSWER_SECONDS."""
+        if self._asked_at is None:
+            return None
+        try:
+            ready = self._pipe is None or self._pipe.poll(max(seconds, 0))
+        except OSError:
+            ready = True                  # _receive explains it
+        if not ready:
+            if time.monotonic() - self._asked_at > ANSWER_SECONDS:
+                self.close()
+                raise DriverError(f"The driver did not answer after {ANSWER_SECONDS:g} seconds. Is there an endless loop?")
+            return None
+        self._asked_at = None
+        return Command(*self._receive(0, "The driver did not answer"))
+
+    def _send(self, message):
+        """Send something to the driver process; raises DriverError when it is gone."""
         if self._pipe is None:
             raise DriverError("The driver is not running.")
         try:
-            self._pipe.send(obs)
+            self._pipe.send(message)
         except OSError:
             self.close()
             raise DriverError("The driver stopped by itself.") from None
-        return Command(*self._receive(seconds, "The driver did not answer"))
 
     def _receive(self, seconds: float, late: str):
         """The next message of the driver. After an error the process is closed."""

@@ -6,7 +6,9 @@ algorithm, choose a track, and let it race against the clock or against another 
 > **Status:** in development, planned for `v1.0.0`. Progress: [docs/PLAN.md](docs/PLAN.md).
 >
 > **Works now:** choose one of 9 tracks, load a driver file, and see what it answers on the start line (or which line has an error).
-> **Next:** two cars in a race, YOLO detection of the other car, race and results screens.
+> Two drivers can race from the command line, with laps, contacts, penalties and a winner:
+> `python -m amazing_race.race.match drivers/ex4_driver.py my_driver.py --track wavy --video race.mp4`
+> **Next:** YOLO detection of the other car and of obstacles, race and results screens.
 
 ![The first window: a track from above, the camera of the car, and a loaded driver](docs/images/window.png)
 

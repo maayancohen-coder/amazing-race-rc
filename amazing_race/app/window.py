@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QHB
                                QMessageBox, QPushButton, QVBoxLayout, QWidget)
 
 from amazing_race import __version__
-from amazing_race.app.check import check_driver, first_picture
+from amazing_race.app.check import check_driver
 from amazing_race.race.driver_process import DriverError
 from amazing_race.sim.simulator import Simulator
 from amazing_race.sim.track import LEVELS, Track

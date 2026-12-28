@@ -13,11 +13,12 @@ Read `docs/SRS.md`, `docs/ARCHITECTURE.md` and `docs/PLAN.md` before changing co
 ## Working on the Code
 - **The code of Ex4 is the base** (`maayancohen-coder/amazing-race-rc-ex4`: `sim/` and `src/`). Before writing something new, check
   if it is already there, and copy it with its tests. Do not write a new simulator, lane detector or controller.
-- One issue = one branch = one small pull request. `main` always runs.
+- No pull requests. Claude writes the files into Maayan's folder and does not commit; she reviews, commits and pushes to
+  `main` from VS Code. `main` always runs: all the tests pass before she commits.
 - Work in the order of `docs/PLAN.md`. Do not start S or L items while an M item is open.
 - Run `python -m pytest` before saying that something works. Show the result.
 - Report only what was measured. If something was not checked (for example on Windows), say so.
-- When a requirement changes, update `docs/SRS.md` in the same pull request.
+- When a requirement changes, update `docs/SRS.md` in the same commit.
 
 ## Rules That Must Not Be Broken
 - A driver never gets ground truth. The only way to know about the opponent is the picture and the YOLO boxes.

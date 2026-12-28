@@ -61,8 +61,14 @@ the same picture as the flat camera of Ex4 (checked by a test). Flat tracks stil
 | Physics and pictures of two cars, on a machine with 2 processor cores | 27 to 35 ms per frame, one after the other |
 | Lane detector of Ex4 for two cars, same machine | 11 to 13 ms per frame |
 
-At 25 frames per second there are 40 ms for a frame, so **the two pictures must be rendered in parallel**.
-YOLO speed was not measured yet; it is the first task of M3.
+At 25 frames per second there are 40 ms for a frame, so the two pictures are rendered in parallel:
+
+| Two cars, 2-core test machine | Time for both pictures and the physics |
+|---|---|
+| Flat track | about 12 ms |
+| Track with hills and obstacles | about 23 ms |
+
+Not measured on Maayan's laptop yet. YOLO speed was not measured yet; it is the first task of M3.
 
 ## What Comes From Ex4
 
@@ -85,4 +91,4 @@ noise are the same; a frame takes 7 ms instead of 17 ms on the 2-core test machi
 | The tests of these modules | `tests/` |
 
 Not copied: the WiFi connection to the car, the web app, the recorded results, the OpenCV windows (menu, track editor).
-Changed later: `simulator.py` gets a second car (M2), and parts of `src/hud.py` come with the race screen (M4).
+`simulator.py` is one car; `sim/world.py` puts two of them on one track. Parts of `src/hud.py` come with the race screen (M4).

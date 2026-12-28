@@ -224,3 +224,6 @@ __marimo__/
 
 # The build script of the app is ours, not generated
 !packaging/*.spec
+
+# Videos of races
+race*.mp4

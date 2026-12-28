@@ -19,6 +19,7 @@ A driver is one Python file with one class that inherits from `Driver`. The code
 | `time` | Seconds since the start of the heat (simulated time) |
 | `dt` | Seconds since the last frame |
 | `opponents` | List of `Detection`: what YOLO sees. Empty when no car is seen, and in a time trial |
+| `obstacles` | List of `Detection`: the boxes on the road that YOLO sees |
 
 `Detection` has `x1, y1, x2, y2` (pixels, top left to bottom right), `confidence` (0 to 1), and the helpers
 `center_x`, `bottom` and `width`. A lower `bottom` edge in the picture (a bigger number) and a bigger `width`
@@ -30,6 +31,8 @@ mean that the car is closer.
 |---|---|
 | `wheel` | 0 = full left, 50 = straight, 100 = full right |
 | `speed` | -50 = reverse, 0 = stop, 100 = full speed |
+
+> YOLO is not connected yet (milestone M3): until then both lists are always empty.
 
 ## Hills and Obstacles
 
@@ -50,6 +53,11 @@ mean that the car is closer.
 
 - You have **40 ms** for each frame. Too late: your last command stays active.
 - An error in your code, or no answer for 2 seconds: your car is out of the heat (DNF).
+- The first picture of a heat has no 40 ms limit, so that libraries can get ready.
+- Off the track, standing still or pointing the wrong way for 3 seconds: your car is put back on the middle line.
+- Hitting the other car from behind costs 3 seconds, every time.
+- A match has two heats. In the second one the cars swap their starting places.
+- Try it: `python -m amazing_race.race.match my_driver.py drivers/ex4_driver.py --track wavy --video race.mp4`
 - YOLO can miss the other car or see one that is not there. Do not trust a single frame.
 - The camera picture is a little old, as on the real car. The car has already moved since then.
 - In the installed app you can import the Python standard library (without `tkinter`), `numpy`, `cv2` and

@@ -19,7 +19,7 @@ MAX_REVERSE = -50.0
 
 @dataclass(frozen=True)
 class Detection:
-    """The other car, as YOLO sees it in the picture. Pixels, (0, 0) = top left."""
+    """The other car or an obstacle, as YOLO sees it in the picture. Pixels, (0, 0) = top left."""
 
     x1: float
     y1: float
@@ -34,12 +34,12 @@ class Detection:
 
     @property
     def bottom(self) -> float:
-        """The lower edge of the box: the bigger, the closer the car is."""
+        """The lower edge of the box: the bigger, the closer it is."""
         return self.y2
 
     @property
     def width(self) -> float:
-        """The width of the box: the bigger, the closer the car is."""
+        """The width of the box: the bigger, the closer it is."""
         return self.x2 - self.x1
 
 
@@ -50,7 +50,8 @@ class Observation:
     image: np.ndarray            # 360 x 640 x 3, BGR
     time: float                  # simulated seconds since the start of the heat
     dt: float                    # simulated seconds since the last frame
-    opponents: list = field(default_factory=list)       # list of Detection
+    opponents: list = field(default_factory=list)       # list of Detection: the other car
+    obstacles: list = field(default_factory=list)       # list of Detection: boxes on the road
 
 
 @dataclass(frozen=True)

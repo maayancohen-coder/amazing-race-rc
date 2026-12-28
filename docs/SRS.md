@@ -5,6 +5,7 @@
 |---|---|---|
 | 0.1 | 2026-12-28 | First draft, after the meeting with the lecturer: the project is an installable simulator |
 | 0.2 | 2026-12-28 | Tracks have levels, hills and obstacles (FR-41 to FR-45) |
+| 0.3 | 2026-12-28 | YOLO finds obstacles too (FR-46). Race rules in detail: a car that points the wrong way is put back, penalties count in the time of a heat |
 
 Priority: **M** = must be in v1.0.0. **S** = should, only after every M works. **L** = later.
 
@@ -78,7 +79,7 @@ training algorithms inside the app, a phone version.
 ### 3.3 What a Driver Gets and Returns
 | ID | Pri | Requirement |
 |---|---|---|
-| FR-12 | M | In every frame a driver shall get: the camera picture, the simulated time, the time since the last frame, and the YOLO detections of the opponent |
+| FR-12 | M | In every frame a driver shall get: the camera picture, the simulated time, the time since the last frame, and the YOLO detections of the opponent and of the obstacles |
 | FR-13 | M | A driver shall never get ground truth through the API |
 | FR-14 | M | A driver shall return Wheel and Speed. Values out of range are clamped; a value that is not a number is an error |
 | FR-15 | M | A driver has 40 ms to answer. If it is late, its last command stays active and the late frame is counted. Both cars have the same limit |
@@ -109,6 +110,7 @@ training algorithms inside the app, a phone version.
 | ID | Pri | Requirement |
 |---|---|---|
 | FR-25 | M | A YOLO model shall find the opponent in the camera picture and return a box and a confidence |
+| FR-46 | M | The same YOLO model shall find obstacles. The drivers get them in a separate list |
 | FR-26 | M | The detections shall be computed by the app, in the same way for both cars, and given to the drivers |
 | FR-27 | M | The app shall draw the detected box on the video of each car |
 | FR-28 | M | The training pictures shall be made and labeled by the simulator. The test pictures shall come from tracks that were not used in training |
@@ -117,10 +119,10 @@ training algorithms inside the app, a phone version.
 | ID | Pri | Requirement |
 |---|---|---|
 | FR-29 | M | Time trial: one car, for a chosen time or number of laps |
-| FR-30 | M | Head to head: the first car to finish the chosen number of laps wins the heat. If the time is over, the car that got farther wins |
+| FR-30 | M | Head to head: the car that needs less time for the chosen number of laps, with its penalties, wins the heat. A car that finished is taken off the track. If the time is over, the car that got farther wins |
 | FR-31 | M | The app shall count laps and measure the time of the race, of every lap, and of the best lap. Skipping a part of the track shall not count as a lap |
 | FR-32 | M | A match shall have two heats with swapped starting positions. The car that wins both heats wins the match. If each car won one heat: the car with fewer DNFs wins, then the car with more laps in total, then the lower total time |
-| FR-33 | M | A car that leaves the track is put back on the middle line after 3 seconds, and the clock keeps running |
+| FR-33 | M | A car that is off the track, stands still or points the wrong way for 3 seconds is put back on the middle line, and the clock keeps running |
 | FR-34 | M | When a car hits the other one from behind, the car behind gets a penalty of 3 seconds |
 | FR-35 | M | The results screen shall show: winner, total time, laps, best lap, times off track, contacts, late frames |
 | FR-36 | S | The results shall be saved as a CSV file, and the race can be watched again |
@@ -167,5 +169,4 @@ training algorithms inside the app, a phone version.
 | 1 | The Ultralytics YOLO package is AGPL-3.0, and this repository is MIT | Change this repository to AGPL-3.0 before the first release that includes YOLO. Alternative that keeps MIT: YOLOX (Apache-2.0) |
 | 2 | Does the lecturer want YOLO inside every student's algorithm, or as a service of the simulator? | The simulator runs YOLO and gives the result to the drivers. A driver may also ignore it and use its own detection |
 | 4 | Hills are simulated with the ideal car only: the real car was never measured on a hill | The limit of 8 % is a choice for the simulator, not a measurement of the real car |
-| 5 | How does a driver learn about obstacles: only from the picture, or also from YOLO? | Only from the picture, until the driver API is decided |
 | 3 | Official submission date and format | Internal goal: v1.0.0 on Saturday, 2027-01-02 |

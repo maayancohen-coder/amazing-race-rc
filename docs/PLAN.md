@@ -29,11 +29,11 @@ testing and small fixes only.
 - [ ] 24. A built-in driver that goes around obstacles (with task 16)
 
 **M2 Two cars, loaded drivers**
-- [ ] 7. `World`: one track, two cars, one clock, parallel rendering
-- [ ] 8. The opponent in the camera picture: car-shaped body, right direction, right delay
-- [ ] 9. Driver process: load, check, 40 ms limit, crash, no answer
-- [ ] 10. Race rules: laps, contact, penalty, put back, two heats, winner
-- [ ] 11. Built-in driver 1: the Ex4 lane follower
+- [x] 7. `World`: one track, two cars, one clock, parallel rendering
+- [x] 8. The opponent in the camera picture: car-shaped body, right direction, right delay
+- [x] 9. Driver process: load, check, 40 ms limit, crash, no answer
+- [x] 10. Race rules: laps, contact, penalty, put back, two heats, winner
+- [x] 11. Built-in driver 1: the Ex4 lane follower
 
 **M3 YOLO**
 - [ ] 12. Measure the speed of a small YOLO model in ONNX Runtime on the laptop

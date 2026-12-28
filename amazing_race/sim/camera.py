@@ -14,6 +14,7 @@ import math
 import cv2
 import numpy as np
 
+from amazing_race.sim.car_body import CarBody
 from amazing_race.sim.config import CameraConfig
 from amazing_race.sim.terrain import FARTHEST, HillView
 
@@ -155,6 +156,53 @@ class FisheyeCamera:
         v = self.cy + r * np.sin(phi)
         return u, v, theta < math.radians(95)
 
+    @staticmethod
+    def _distance(thing) -> float:
+        """From the rear axle of this car to the middle of a box or a CarBody [m]."""
+        fwd, left = thing.middle if isinstance(thing, CarBody) else thing[:2]
+        return math.hypot(fwd, left)
+
+    def _far_to_near(self, things):
+        return sorted(things, key=self._distance, reverse=True)
+
+    def draw_things(self, frame, things, slope: float = 0.0):
+        """Draw obstacles (tuples, see draw_boxes) and other cars (CarBody), the far ones first."""
+        for thing in self._far_to_near(things):
+            if isinstance(thing, CarBody):
+                self.draw_car(frame, thing, slope)
+            else:
+                self.draw_boxes(frame, [thing], slope)
+        return frame
+
+    def draw_car(self, frame, body, slope: float = 0.0):
+        """Draw another car. Returns its box in the picture (x1, y1, x2, y2), or None when it is not seen."""
+        a, b = math.cos(slope), math.sin(slope)
+        p = body.points
+        fwd, left, up = p[:, 0] * a + p[:, 2] * b, p[:, 1], p[:, 2] * a - p[:, 0] * b
+        u, v, ok = self.project(fwd, left, up)
+        lens = np.array([self.cfg.forward_offset, 0.0, self.cfg.height_above_ground])
+        place = np.column_stack([fwd, left, up]) - lens
+        ok = ok & (place[:, 0] > 0.004)
+        seen = []
+        for layer, corners, color in body.faces():
+            if not ok[corners].all():
+                continue
+            quad = place[corners]
+            side = np.cross(quad[1] - quad[0], quad[3] - quad[0])
+            if side @ quad.mean(axis=0) >= 0:
+                continue                                     # this side looks away from the camera
+            light = 0.72 + 0.28 * abs(side[2]) / (np.linalg.norm(side) + 1e-12)
+            seen.append((layer, -np.linalg.norm(quad.mean(axis=0)), corners, tuple(int(c * light) for c in color)))
+        for *_, corners, color in sorted(seen, key=lambda f: f[:2]):
+            poly = np.round(np.column_stack([u[corners], v[corners]]) * 16).astype(np.int32)
+            cv2.fillPoly(frame, [poly], color, cv2.LINE_AA, shift=4)
+        if not seen:
+            return None
+        used = np.unique(np.concatenate([corners for _, _, corners, _ in seen]))
+        x1, x2 = np.clip([u[used].min(), u[used].max()], 0, self.cfg.width)
+        y1, y2 = np.clip([v[used].min(), v[used].max()], 0, self.cfg.height)
+        return (float(x1), float(y1), float(x2), float(y2)) if x2 - x1 >= 1 and y2 - y1 >= 1 else None
+
     def draw_boxes(self, frame, boxes, slope: float = 0.0):
         """Draw upright boxes (obstacles) on the frame.
 
@@ -221,8 +269,8 @@ class FisheyeCamera:
         pano_y = ((PANORAMA_TOP - elevation) / (PANORAMA_TOP - PANORAMA_BOTTOM) * ph).astype(np.float32)
         return cv2.remap(self.panorama, pano_x, pano_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)
 
-    def render_hills(self, texture, origin, floor_color, terrain, x, y, heading, boxes=()):
-        """Like render(), on a track with hills, without noise. boxes: the obstacles, as in draw_boxes."""
+    def render_hills(self, texture, origin, floor_color, terrain, x, y, heading, things=()):
+        """Like render(), on a track with hills, without noise. things: as in draw_things."""
         if self._hill_view is None:
             self._hill_view = HillView(self)
         view, (x0, y1, ppm) = self._hill_view, origin
@@ -237,10 +285,10 @@ class FisheyeCamera:
         n = view.room_rows
         cv2.copyTo(self._room_picture(heading, slope, n), self._background[:n], frame[:n])
         cv2.copyTo(ground, mask, frame[view.top:])
-        for box in sorted(boxes, key=lambda b: -math.hypot(b[0], b[1])):
-            self.draw_boxes(frame, [box], slope)
-            # the top of a hill that is nearer than the box hides it
-            near = max(math.hypot(box[0] - self.cfg.forward_offset, box[1]) - box[2], 0.05)
+        for thing in self._far_to_near(things):
+            self.draw_things(frame, [thing], slope)
+            # the top of a hill that is nearer than the thing hides it
+            near = max(self._distance(thing) - 0.05, 0.05)
             cv2.copyTo(ground, mask & (inverse > 1 / near).astype(np.uint8), frame[view.top:])
         return frame
 

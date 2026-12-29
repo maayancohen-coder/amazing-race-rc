@@ -1,8 +1,9 @@
 """The simulated cars on the network, and the race between the programs that connect to them.
 
 A program that drives the real car (also the "Join a race" of this app) works here without any change, except for the
-address of this computer. The first computer that connects gets the red car, the second one the blue car. Two programs on the SAME computer cannot be told apart
-by their address, so there are second ports, and the program that uses them is another driver.
+address of this computer. The first computer that connects gets the red car, the second one the blue car. Two programs on
+the SAME computer cannot be told apart by their address, so there are second ports, and the program that uses them is another
+driver.
 
     python -m amazing_race.link.server --track class_mat --laps 3
 """
@@ -14,7 +15,7 @@ import threading
 import time
 
 from amazing_race.api import Command
-from amazing_race.link.protocol import CONTROL_PORT, SILENCE, STOP, VIDEO_PORT, parse, to_percent
+from amazing_race.link.protocol import CAR_IP, CONTROL_PORT, SILENCE, STOP, VIDEO_PORT, parse, to_percent
 from amazing_race.link.video import VideoServer
 from amazing_race.race.heat import Heat
 from amazing_race.sim.config import real_car_config
@@ -25,7 +26,7 @@ GONE = 10.0                      # nothing from a program for this long: its car
 FRAME = 1 / 26                   # between two pictures, like the real car's video [s]
 LINK_DELAY = 0.05                # of the 0.188 s video delay of the real car, this much happens in the real network and
                                  # in the decoder of the program; the simulator adds only the rest [s]
-MOVING = 20.0                    # a command of this Speed % should move the car
+MOVING = 10.0                    # a command of this Speed % should move the car
 
 
 class Link:
@@ -125,8 +126,11 @@ class LiveHeat(Heat):
     """A race in real time between programs in the network. racing=False: free driving, without laps and winner."""
 
     def __init__(self, server: CarServer, track: str, laps: int = 3, time_limit: float = 180.0, style: str = None,
-                 front: int = 0, cars: int = 2, racing: bool = True, detector=None):
+                 front: int = 0, cars: int = 2, racing: bool = True, detector=None, hide_free: bool = False):
+        """hide_free: in free driving, a car without a driver is not on the track, so it does not stand in the way."""
         self.server, self.racing = server, racing
+        self._ticks, self._hide_free = 0, hide_free and not racing
+        self._drove = [None] * cars                          # how often the car was put back before it drove last
         self.real = not Track.load(track).hills              # the real car was never measured on a hill
         super().__init__(track, [_Seat() for _ in range(cars)], laps if racing else None,
                          time_limit if racing else float("inf"), style, front, detector=detector)
@@ -136,17 +140,26 @@ class LiveHeat(Heat):
         if self.real:
             for car in world.cars:
                 car.cfg.camera.delay = max(0.0, real_car_config().camera.delay - LINK_DELAY)
+                car.cfg.camera.jpeg_quality = 0              # the video is really compressed: no need to imitate it
         return world
 
     def _stands(self, i):
-        """A car whose program does not want to drive is not stuck: it only waits."""
-        return super()._stands(i) and abs(self.commands[i].speed) >= MOVING
+        """Many programs stop when they lose the road, and wait for a person to put the car back. So a car that drove and
+        stopped is stuck too, but only once: a car that only waits for its program stays where it is."""
+        if not self.world.on_track[i] or not super()._stands(i):
+            self._drove[i] = self.world.cars[i].state.rescues
+            return False
+        return abs(self.commands[i].speed) >= MOVING or self._drove[i] == self.world.cars[i].state.rescues
 
     def tick(self, dt: float, held: bool = False) -> bool:
         """`dt` seconds of real time have passed: move the cars and send the new pictures. held: before the start, the cars
         do not move. False = the race is over."""
         if self.over:
             return False
+        if self._hide_free:
+            for i, link in enumerate(self.server.links):
+                if (link.who is not None) != self.world.on_track[i]:
+                    self.world.remove(i) if self.world.on_track[i] else self.world.add(i)
         if not held:
             raw = [self.server.command(i) for i in range(len(self.drivers))]
             self.commands = [Command(*to_percent(*b)) for b in raw]
@@ -159,7 +172,10 @@ class LiveHeat(Heat):
                     self._fail(i, ConnectionError("The program of this car is not connected any more."))
         if self.over:
             return False
-        self.pictures = self.world.pictures()
+        # a car without a driver: only a slow picture for the window of the host. Drawing takes most of the time
+        self._ticks += 1
+        wanted = [i for i in range(len(self.drivers)) if self.server.video.watching(i) or (self._ticks + i * 4) % 8 == 0]
+        self.pictures = self.world.pictures(self.pictures, wanted)
         list(self._yolo.map(self._send, range(len(self.pictures))))
         return True
 
@@ -181,7 +197,8 @@ def addresses() -> list:
         found += [a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)]
     except OSError:
         pass
-    return [a for a in dict.fromkeys(found) if not a.startswith(("127.", "169.254."))] or ["127.0.0.1"]
+    # CAR_IP: only programs on this computer reach it (link/bridge.py)
+    return [a for a in dict.fromkeys(found) if a != CAR_IP and not a.startswith(("127.", "169.254."))] or ["127.0.0.1"]
 
 
 def main(arguments=None) -> int:

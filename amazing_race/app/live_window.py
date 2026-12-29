@@ -3,7 +3,9 @@
 import time
 
 import cv2
+from PySide6.QtWidgets import QLabel
 
+from amazing_race.app.full_speed import full_speed
 from amazing_race.app.race_window import RaceThread, RaceWindow
 from amazing_race.link.protocol import CONTROL_PORT, VIDEO_PATH, VIDEO_PORT
 from amazing_race.link.server import FRAME, CarServer, LiveHeat, addresses
@@ -11,6 +13,7 @@ from amazing_race.race.rules import heat_winner
 from amazing_race.sim.world import COLOR_NAMES
 
 FREE, START, RACE = "free", "start", "race"
+SLOW = 20                        # fewer pictures per second than this: tell the host
 
 
 class LiveThread(RaceThread):
@@ -22,10 +25,12 @@ class LiveThread(RaceThread):
         self.wanted = FREE                    # what the user asked for: FREE or START
         self.phase = FREE
         self.server = None
+        self.period = FRAME                   # between two pictures, on average [s]
 
     def run(self):
         """Runs in its own thread."""
         cv2.setNumThreads(1)                  # every car has its own drawing thread
+        full_speed()
         try:
             self.server = CarServer(**self.server_options)
         except OSError as error:
@@ -46,26 +51,32 @@ class LiveThread(RaceThread):
         """One heat, or free driving until the user wants something else."""
         links = self.server.links
         cars = len(links)
-        heat = LiveHeat(self.server, self.options["track"], laps=self.options["laps"], racing=racing, cars=cars)
+        heat = LiveHeat(self.server, self.options["track"], laps=self.options["laps"], racing=racing, cars=cars,
+                        hide_free=True)
         if racing:
             for i, link in enumerate(links):
                 if link.who is None:          # nobody drives this car: it must not stand in the way
                     heat._stop(i)
         self.server.locked = racing
         self.phase = RACE if racing else FREE
-        start = last = time.monotonic()
+        start = last = due = time.monotonic()
+        ticks = 0
         try:
             while not self.stopping and self.wanted == (START if racing else FREE):
                 now = time.monotonic()
                 left = self.countdown - (now - start) if racing else 0
                 more = heat.tick(now - last, held=left > 0)
+                self.period += 0.05 * (now - last - self.period)
                 last = now
                 if not more:
                     break
-                self._show(0, heat, str(int(left) + 1) if left > 0 else "" if racing else "Free driving")
+                ticks += 1
+                if ticks % 2 == 0:            # half of the pictures are enough here; the drivers get all of them
+                    self._show(0, heat, str(int(left) + 1) if left > 0 else "" if racing else "Free driving")
                 if not racing:
                     self.server.tidy()
-                time.sleep(max(0.0, FRAME - (time.monotonic() - now)))
+                due = max(due + FRAME, time.monotonic())        # a late picture does not make the next ones late
+                time.sleep(due - time.monotonic() if due > time.monotonic() else 0)
             if racing and heat.over:
                 took_part = [r for r, link in zip(heat.results, links) if link.who is not None]
                 self.done.emit((heat.results, heat_winner(heat.results) if len(took_part) > 1 else None))
@@ -87,6 +98,9 @@ class LiveWindow(RaceWindow):
         self.server_options = server_options
         super().__init__([], ["", ""], options, countdown)
         self.setWindowTitle("The simulated car")
+        self.rate_label = QLabel()
+        self.rate_label.setObjectName("quiet")
+        self.layout().insertWidget(1, self.rate_label)
         self.again_button.setText("Stop the race")
         self.pause_button.setText("Start the race")
         self.pause_button.setObjectName("main")
@@ -100,8 +114,9 @@ class LiveWindow(RaceWindow):
         """What the drivers have to know."""
         here = addresses()
         text = [f"Address of the car:  {here[0]}", "",
-                "Send it to the drivers. In this app: Join a race. In a program for the real car, instead of 172.16.11.1:",
-                f"  video:  rtsp://{here[0]}{VIDEO_PATH}", f"  commands:  {here[0]}, port {CONTROL_PORT}", "",
+                "Every driver opens this app on their own computer, and writes this address next to Guest.",
+                "Connect my own program:  their program for the real car drives, without any change.",
+                "Join a race:  for those who have no program.", "",
                 "The computers must be in the same network. The first one gets the red car, the second one the blue car.",
                 f"A second program on the same computer: video port {VIDEO_PORT + 1}, commands port {CONTROL_PORT + 1}."]
         if len(here) > 1:
@@ -125,7 +140,10 @@ class LiveWindow(RaceWindow):
             return
         racing = self.race.phase == RACE
         super().show_frame(f)
+        rate = 1 / max(self.race.period, FRAME)
         self.headline.setText(f["text"] or f"Race   {f['time']:.1f} s")
+        self.rate_label.setText(f"{rate:.0f} pictures per second" + ("   This computer is too slow now: plug in the "
+                                "charger and close other programs" if rate < SLOW else ""))
         self.pause_button.setEnabled(not racing and any(self.race.state_of(i)[0] for i in (0, 1)))
         self.pause_button.setText("Start the race")
         self.again_button.setEnabled(racing)
@@ -136,6 +154,7 @@ class LiveWindow(RaceWindow):
                 self.views[i].setText("")
             elif who is None:
                 state = "waiting for a driver"
+                self.views[i].setText("Nobody drives this car yet")
             else:
                 state = f"{who}   video {'on' if video else 'off'}, commands {'on' if commands else 'off'}"
             self.titles[i].setText(f"{COLOR_NAMES[i]}: {state}")

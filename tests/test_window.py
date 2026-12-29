@@ -1,6 +1,7 @@
 """The window, without a screen."""
 
 import os
+import time
 
 import pytest
 
@@ -62,3 +63,27 @@ def test_save_template(window, tmp_path, monkeypatch):
 def test_smoke_test(tmp_path):
     result = tmp_path / "result.txt"
     assert smoke_test(str(result)) == 0, result.read_text(encoding="utf-8")
+
+
+def test_my_own_program_when_no_car_is_there(window):
+    """The window says why, and gives nothing back that it never took."""
+    window.address.setText("127.0.0.1")
+    window.bridge()
+    mine = window.bridge_window
+    end = time.monotonic() + 15
+    while mine.headline.text() != "Not connected":
+        assert time.monotonic() < end
+        QtWidgets.QApplication.processEvents()
+        time.sleep(0.01)
+    assert "no car is open there" in mine.text.text()
+
+
+def test_the_commands_for_the_address(monkeypatch):
+    """Exactly these change the network settings of the user: nothing that stays after a restart."""
+    from amazing_race.link import bridge
+    monkeypatch.setattr(bridge.sys, "platform", "win32")
+    assert bridge.address_command(True) == "interface ipv4 add address 1 172.16.11.1 255.255.255.255 store=active"
+    assert bridge.address_command(False) == "interface ipv4 delete address 1 172.16.11.1 store=active"
+    monkeypatch.setattr(bridge.sys, "platform", "darwin")
+    assert bridge.address_command(True) == "/sbin/ifconfig lo0 alias 172.16.11.1"
+    assert bridge.address_command(False) == "/sbin/ifconfig lo0 -alias 172.16.11.1"

@@ -67,9 +67,27 @@ class World:
         self.on_track[i] = False
         self._meet()
 
-    def pictures(self) -> list:
-        """What every car sees now; None for a car that is not on the track. In parallel, to be fast enough."""
-        return list(self._pool.map(lambda i: self.cars[i]._picture() if self.on_track[i] else None, range(len(self.cars))))
+    def add(self, i: int):
+        """Put a car on the track again, standing, where nothing is in the way."""
+        self.on_track[i] = True
+        self._meet()
+        car = self.cars[i]
+        where = car._last_good
+        while not car._free(where):
+            where = (where + 1) % len(car.track.centerline)
+        car.place(where)
+        car._last_good, car._off_time = where, 0.0
+
+    def pictures(self, old: list = None, wanted=None) -> list:
+        """What every car sees now; None for a car that is not on the track. In parallel, to be fast enough.
+        wanted: draw only these cars; the others keep their old picture."""
+        def draw(i):
+            if not self.on_track[i]:
+                return None
+            if wanted is None or i in wanted or old[i] is None:
+                return self.cars[i]._picture()
+            return old[i]
+        return list(self._pool.map(draw, range(len(self.cars))))
 
     def advance(self, commands, dt: float, raw=None):
         """Move all the cars `dt` seconds. commands: (wheel, speed) of every car; raw: the bytes of every car that came

@@ -77,6 +77,7 @@ class _Viewer:
         self.address, self.send = address, send                 # send(packet)
         self.number, self.source = random.randrange(65536), random.randrange(1 << 32)
         self.fresh = True                                       # it needs a complete picture first
+        self.shown = 0                                          # pictures so far
         self.pending = queue.Queue(maxsize=2)
         self.alive = True
         threading.Thread(target=self._loop, daemon=True).start()
@@ -93,6 +94,11 @@ class _Viewer:
                     self.alive = False
                     return
                 self.number = (self.number + 1) & 0xFFFF
+
+    def needs_complete(self) -> bool:
+        """A program often throws the first pictures away while it opens the video. It should not wait a whole second for
+        the next complete one, so in the beginning there are more of them."""
+        return self.fresh or (self.shown < 40 and self.shown % 4 == 0)
 
     def give(self, parts, stamp):
         """Send a picture; if the network is too slow, it waits for the next complete one."""
@@ -143,12 +149,13 @@ class VideoServer:
         if not watching:
             return
         stamp = int((time.monotonic() - self._start) * CLOCK)
-        parts = self._encoders[i].encode(picture, stamp, key=any(v.fresh for v in watching))
+        parts = self._encoders[i].encode(picture, stamp, key=any(v.needs_complete() for v in watching))
         complete = any(p[0] & 0x1F == 5 for p in parts)
         for viewer in watching:
             if viewer.fresh and not complete:
                 continue
             viewer.fresh = False
+            viewer.shown += 1
             viewer.give(parts, stamp)
 
     def watching(self, i: int) -> bool:

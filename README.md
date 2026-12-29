@@ -26,7 +26,10 @@ A Windows computer and a Mac can race against each other.
      **System Settings > Privacy & Security > Open Anyway**. If it asks about devices in the local network: **Allow**.
 2. **One of you is the host:** choose a track and press **Open the car to the network**. The window shows the **Address of
    the car**. Send it to your friend. Every host has another address, so there is no fixed one here.
-3. **The friend is the guest:** write this address next to **Guest**, press **Join a race**, and then **Drive**.
+3. **The friend is the guest:** write this address next to **Guest**. Then:
+   - **With your own program for the real car:** press **Connect my own program**, say yes when the computer asks, and start
+     your program as always. Nothing has to change in it: the app answers at `172.16.11.1`, the address of the real car.
+   - **Without a program:** choose a driver, press **Join a race**, and then **Drive**.
 4. The host joins the same way, with the address `127.0.0.1`, and presses **Start the race**.
 
 Both computers must be in the same network, for example the same WiFi. More about it: [The Simulated Car](#the-simulated-car).

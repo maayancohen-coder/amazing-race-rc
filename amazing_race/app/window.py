@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QHB
 
 from amazing_race import __version__
 from amazing_race.app.check import check_driver
+from amazing_race.app.bridge_window import BridgeWindow
 from amazing_race.app.join_window import JoinWindow, clean_address
 from amazing_race.app.live_window import LiveWindow
 from amazing_race.app.pictures import to_pixmap
@@ -143,20 +144,25 @@ class MainWindow(QMainWindow):
         self.address.setPlaceholderText("Address from the host")
         self.address.setAccessibleName("Address of the car")
         self.address.setMinimumWidth(270)
-        self.address.returnPressed.connect(self.join)
+        self.address.returnPressed.connect(self.bridge)
         self.guest.setAccessibleName("Your driver")
         for name, path in NETWORK_DRIVERS.items():
             self.guest.addItem(name, str(path))
         self.join_button = QPushButton("Join a race")
-        self.join_button.setObjectName("main")
         self.join_button.clicked.connect(self.join)
-        self.join_window = None
-        guest = QHBoxLayout()
-        for part in (QLabel("Guest:"), self.address, QLabel("Your driver"), self.guest):
+        self.bridge_button = QPushButton("Connect my own program")
+        self.bridge_button.setObjectName("main")
+        self.bridge_button.clicked.connect(self.bridge)
+        self.join_window = self.bridge_window = None
+        mine, guest = QHBoxLayout(), QHBoxLayout()
+        for part in (QLabel("Guest:"), self.address, QLabel("Your program for the real car drives, without any change.")):
+            mine.addWidget(part)
+        for part in (QLabel("No program of your own? Choose a driver:"), self.guest):
             guest.addWidget(part)
-        guest.addStretch()
-        guest.addWidget(self.join_button)
-        live_card = self._card(live, guest)
+        for row, button in ((mine, self.bridge_button), (guest, self.join_button)):
+            row.addStretch()
+            row.addWidget(button)
+        live_card = self._card(live, mine, guest)
 
         self.load_button = QPushButton("Load a driver...")
         self.load_button.clicked.connect(self.choose_driver)
@@ -282,6 +288,24 @@ class MainWindow(QMainWindow):
         self.join_window.destroyed.connect(self._join_closed)
         self.join_window.show()
 
+    def bridge(self):
+        """The user's own program drives a car in the network (FR-58)."""
+        address = clean_address(self.address.text())
+        if self.bridge_window is not None:
+            return
+        if not address:
+            self.result.setText("Write the address that the host sees in the window of the car.")
+            return
+        self.bridge_window = BridgeWindow(address)
+        self.bridge_window.setWindowIcon(self.windowIcon())
+        self.bridge_button.setEnabled(False)
+        self.bridge_window.destroyed.connect(self._bridge_closed)
+        self.bridge_window.show()
+
+    def _bridge_closed(self):
+        self.bridge_window = None
+        self.bridge_button.setEnabled(True)
+
     def _join_closed(self):
         self.join_window = None
         self.join_button.setEnabled(True)
@@ -322,6 +346,9 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         """End a race and wait for a running check, so that no driver process stays behind."""
+        if self.bridge_window is not None:
+            self.bridge_window.destroyed.disconnect(self._bridge_closed)
+            self.bridge_window.close()
         if self.join_window is not None:
             self.join_window.destroyed.disconnect(self._join_closed)
             self.join_window.close()

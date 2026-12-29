@@ -65,13 +65,13 @@ The computer that runs the app takes the place of the real car. A program that d
 |---|---|---|
 | FR-50 | M | The app shall offer the video of a car like the real one: RTSP, `/live/ch00_1`, port 554, H.264, 1280 x 720, over UDP or TCP |
 | FR-51 | M | The app shall accept the commands of the real car: UDP, port 23458, 16 bytes. Packets with a wrong checksum are ignored |
-| FR-52 | M | A program for the real car shall work without any change, except for the address |
+| FR-52 | M | A program for the real car shall work without any change. Its user does not edit the code, not even the address (see FR-58) |
 | FR-53 | M | The car shall move and see like the real car, as it was measured in Ex4, including the video delay of 0.19 s. Tracks with hills use the simple car |
 | FR-54 | M | When no command comes for 0.5 seconds, the car shall stop |
 | FR-55 | M | Two programs from two computers shall drive two cars on the same track. The first one gets red, the second one blue |
 | FR-56 | M | Everybody can drive freely until the host starts a race. In a race the cars are held until the countdown is over; the rules of section 3.7 apply, with one heat |
 | FR-57 | M | The window shall show the address to connect to, who is connected, and if video and commands arrive |
-| FR-58 | S | The app shall take the address 172.16.11.1 itself, with a WiFi network of its own, so that not even the address has to change |
+| FR-58 | M | On the computer of a driver the app shall answer at 172.16.11.1, the address of the real car, and pass video and commands between the driver's own program and the host. The driver writes the address of the host only in the app. The computer gives the address back when the window is closed |
 | FR-59 | M | The app shall also be the other side: the user writes the address of a car, chooses a driver file and drives, with no other program. The car stands until the user presses Drive |
 
 ### 3.1 Installation and Release

@@ -154,7 +154,7 @@ def test_strange_visitors_do_no_harm(net):
 # ------------------------------------------------------------------------------------------------- driving
 def test_the_real_program_drives_the_car(net):
     heat = LiveHeat(net, "class_mat", racing=False)
-    heat.world.pictures = lambda: [None, None]                  # not needed here
+    heat.world.pictures = lambda *_: [None, None]                  # not needed here
     start = heat.world.cars[0].state.x, heat.world.cars[0].state.y
     with program(net, video=False) as car:
         car.drive(50, 60)
@@ -172,7 +172,7 @@ def test_the_real_program_drives_the_car(net):
 def test_a_race_waits_for_the_start_and_a_lost_program_is_out(net, monkeypatch):
     monkeypatch.setattr(srv, "GONE", 0.2)
     heat = LiveHeat(net, "class_mat", laps=1)
-    heat.world.pictures = lambda: [None, None]
+    heat.world.pictures = lambda *_: [None, None]
     a = program(net, 0, video=False)
     until(lambda: net.links[0].who)                             # the first one gets the red car
     with a, program(net, 1, video=False) as b:
@@ -188,6 +188,24 @@ def test_a_race_waits_for_the_start_and_a_lost_program_is_out(net, monkeypatch):
         a.drive(50, 60)
         heat.tick(0.04)
     assert heat.driving == [True, False] and "not connected" in heat.results[1].error
+    heat.close()
+
+
+def test_a_program_that_lost_the_road_is_put_back_once(net):
+    """Other programs of the course stop there and wait for a person who carries the car back."""
+    heat = LiveHeat(net, "class_mat", racing=False)
+    heat.world.pictures = lambda *_: [None, None]
+    car = heat.world.cars[0]
+    for _ in range(125):
+        heat.tick(0.04)
+    assert car.state.rescues == 0                               # it never drove: it waits
+    net.command = lambda i: (0xFF, 0x98) if i == 0 else STOP    # full right, and off the road
+    for _ in range(60):
+        heat.tick(0.04)
+    net.command = lambda i: STOP
+    for _ in range(250):
+        heat.tick(0.04)
+    assert car.state.rescues == 1 and abs(car.state.offset) < 0.01
     heat.close()
 
 
@@ -211,3 +229,81 @@ def test_two_real_cars_see_each_other():
     changed = np.abs(with_car.astype(int) - a._picture()).max(axis=2) > 60
     assert changed.sum() > 500
     world.close()
+
+
+# ------------------------------------------------------------------------------------------------ the driver's side
+@pytest.mark.parametrize("transport", ["udp", "tcp"])
+def test_the_real_program_drives_through_the_bridge(net, transport):
+    import threading
+
+    from amazing_race.link.bridge import Bridge
+    mine = free_ports(socket.SOCK_DGRAM)[0], free_ports(socket.SOCK_STREAM)[0]
+    bridge = Bridge(HERE, mine, (net.ports[0][0], net.ports[1][0]))
+    running = True
+
+    def film():
+        while running:
+            net.video.show(0, np.full((360, 640, 3), (0, 0, 220), np.uint8))
+            time.sleep(0.04)
+    threading.Thread(target=film, daemon=True).start()
+    assert not bridge.video and not bridge.commands
+    config = Ex4Config(ip=HERE, control_port=mine[0], rtsp_url=f"rtsp://{HERE}:{mine[1]}/live/ch00_1", transport=transport)
+    with CarLink(config) as car:
+        picture, _, _ = car.read(5.0)
+        assert picture.shape == (720, 1280, 3) and picture[360, 640, 2] > 180
+        car.drive(50, 60)
+        until(lambda: net.command(0) != STOP)
+        assert bridge.video and bridge.commands
+    until(lambda: not net.video.watching(0))                    # the host learns that the program is gone
+    running = False
+    bridge.close()
+
+
+def test_the_bridge_when_the_host_is_gone():
+    from amazing_race.link.bridge import Bridge
+    mine = free_ports(socket.SOCK_DGRAM)[0], free_ports(socket.SOCK_STREAM)[0]
+    bridge = Bridge(HERE, mine, (free_ports(socket.SOCK_DGRAM)[0], free_ports(socket.SOCK_STREAM)[0]))
+    with socket.create_connection((HERE, mine[1])) as s:
+        s.settimeout(5)
+        s.sendall(b"OPTIONS rtsp://172.16.11.1/live/ch00_1 RTSP/1.0\r\nCSeq: 1\r\n\r\n")
+        try:
+            assert s.recv(100) == b""
+        except ConnectionError:
+            pass
+    bridge.close()
+
+
+def test_the_address_of_the_bridge_is_not_for_others(monkeypatch):
+    monkeypatch.setattr(srv.socket, "getaddrinfo", lambda *a: [(0, 0, 0, "", (ip, 0)) for ip in ("172.16.11.1", "192.168.1.7")])
+    assert "172.16.11.1" not in srv.addresses() and "192.168.1.7" in srv.addresses()
+
+
+def test_only_cars_with_a_driver_are_drawn_every_time(net, monkeypatch):
+    """Drawing takes most of the time of the host."""
+    heat = LiveHeat(net, "class_mat", racing=False)
+    drawn = [0, 0]
+    for i, car in enumerate(heat.world.cars):
+        def draw(i=i, old=car._picture):
+            drawn[i] += 1
+            return old()
+        monkeypatch.setattr(car, "_picture", draw)
+    monkeypatch.setattr(net.video, "watching", lambda i: i == 0)
+    for _ in range(16):
+        heat.tick(0.04)
+    assert drawn == [16, 2] and all(p is not None for p in heat.pictures)
+    heat.close()
+
+
+def test_a_car_without_a_driver_does_not_stand_in_the_way(net):
+    heat = LiveHeat(net, "class_mat", racing=False, hide_free=True)
+    heat.tick(0.04)
+    assert heat.world.on_track == [False, False] and heat.pictures == [None, None]
+    net.links[1].who = ("10.0.0.5", 0)
+    red, blue = heat.world.cars
+    red.place(blue._last_good)                                  # it does not matter where a hidden car is
+    heat.tick(0.04)
+    assert heat.world.on_track == [False, True] and heat.pictures[1] is not None and not blue.others
+    net.links[0].who = ("10.0.0.6", 0)                          # now it has a driver: beside the other one, not inside it
+    heat.tick(0.04)
+    assert all(heat.world.on_track) and red.others == [blue] and heat.world._overlap() is None
+    heat.close()

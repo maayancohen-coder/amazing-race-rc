@@ -50,6 +50,7 @@ if sys.platform == "darwin":
                  bundle_identifier="io.github.maayancohen-coder.amazing-race", version=__version__,
                  info_plist={
                      "NSHighResolutionCapable": True,
+                     "LSAppNapIsDisabled": True,                # stay fast behind other windows
                      "LSMinimumSystemVersion": "15.0",          # what the package of OpenCV needs
                      # the Mac shows this text when it asks if the app may use the network
                      "NSLocalNetworkUsageDescription": "To drive the car of another computer, and to let others drive yours.",

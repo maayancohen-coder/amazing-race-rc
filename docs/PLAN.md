@@ -42,6 +42,8 @@ testing and small fixes only.
 - [ ] 27. Try it between two real computers, and in the network of the university
 - [ ] 28. Racer (with YOLO) as a program that connects over the network
 - [x] 29. A bridge on the computer of the driver, with the address 172.16.11.1 (FR-58); still to try on Windows and Mac
+- [x] 29b. The simulated car moves and looks like in the videos of the real car ([how](real-car-motion.md))
+- [x] 29c. The screen of the host for a projector (FR-60)
 - [ ] 30. Version for Mac: built and checked by GitHub Actions; then a trial on the Mac of Talya
 
 **M3 YOLO**

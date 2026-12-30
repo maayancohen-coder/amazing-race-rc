@@ -131,7 +131,11 @@ class RaceWindow(QWidget):
         self.race = None
         self.setWindowTitle("Race")
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self._build(names)
+        self.restart()
 
+    def _build(self, names):
+        """Put everything on the window."""
         self.headline = QLabel()
         self.headline.setObjectName("title")
         self.headline.setTextFormat(Qt.TextFormat.PlainText)
@@ -168,7 +172,6 @@ class RaceWindow(QWidget):
         page.addLayout(top)
         page.addLayout(cars)
         page.addLayout(bottom)
-        self.restart()
 
     def _car_card(self, i, name) -> QFrame:
         card = QFrame()

@@ -42,7 +42,9 @@ Both computers must be in the same network, for example the same WiFi. More abou
 The app turns your computer into the car of the course. Everybody runs their own algorithm on their own computer and connects
 to it exactly as to the real car: the same video, the same commands. The program does not know that the car is simulated.
 
-![The simulated car: a program drives the red car over the network](docs/images/network.png)
+![The screen of the host: the map, both cameras, and who leads](docs/images/network.png)
+
+The host can write the names of the drivers, and press **Full screen** (or F11) for a projector.
 ![A guest drives the car of another computer](docs/images/join.png)
 
 1. Start the app, choose a track, and press **Open the car to the network**. The window shows the address of the car.

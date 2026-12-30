@@ -13,7 +13,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from amazing_race.sim.real_car import (C, CAMERA_HEIGHT, K, LENS, P, T0, SERVO_TAU, TAU_DOWN, TAU_UP, curvature, steady_speed)
+from amazing_race.driving.car_model import (C, CAMERA_HEIGHT, K, LENS, P, T0, SERVO_TAU, TAU_DOWN, TAU_UP, curvature, steady_speed)
 from amazing_race.driving.car_bytes import CarLinkConfig, to_bytes
 
 SCALE_MIN, SCALE_MAX = 0.5, 3.5               # real speed / speed of the motor curve: never believed outside this

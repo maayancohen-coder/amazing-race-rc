@@ -210,6 +210,8 @@ class FisheyeCamera:
         lens = np.array([self.cfg.forward_offset, 0.0, self.cfg.height_above_ground])
         place = np.column_stack([fwd, left, up]) - lens
         ok = ok & (place[:, 0] > 0.004)
+        if body.real:
+            self._draw_shadow(frame, body.shadow())
         seen = []
         for layer, corners, color in body.faces():
             if not ok[corners].all():
@@ -219,6 +221,8 @@ class FisheyeCamera:
             if side @ quad.mean(axis=0) >= 0:
                 continue                                     # this side looks away from the camera
             light = 0.72 + 0.28 * abs(side[2]) / (np.linalg.norm(side) + 1e-12)
+            if body.real and abs(side[2]) < 0.5 * np.linalg.norm(side):
+                light = 0.62 + 0.26 * abs(side[0]) / (np.linalg.norm(side) + 1e-12)          # the lamps are above and behind
             seen.append((layer, -np.linalg.norm(quad.mean(axis=0)), corners, tuple(int(c * light) for c in color)))
         for *_, corners, color in sorted(seen, key=lambda f: f[:2]):
             poly = np.round(np.column_stack([u[corners], v[corners]]) * 16).astype(np.int32)
@@ -229,6 +233,22 @@ class FisheyeCamera:
         x1, x2 = np.clip([u[used].min(), u[used].max()], 0, self.cfg.width)
         y1, y2 = np.clip([v[used].min(), v[used].max()], 0, self.cfg.height)
         return (float(x1), float(y1), float(x2), float(y2)) if x2 - x1 >= 1 and y2 - y1 >= 1 else None
+
+    def _draw_shadow(self, frame, ground):
+        """The dark place under a car, with a soft edge."""
+        u, v, ok = self.project(*ground.T)
+        if not ok.all():
+            return
+        x1, y1 = np.maximum(np.floor([u.min(), v.min()]).astype(int) - 4, 0)
+        x2, y2 = np.minimum(np.ceil([u.max(), v.max()]).astype(int) + 5, (self.cfg.width, self.cfg.height))
+        if x2 - x1 < 2 or y2 - y1 < 2:
+            return
+        mask = np.zeros((y2 - y1, x2 - x1), np.uint8)
+        poly = np.round(np.column_stack([u - x1, v - y1]) * 16).astype(np.int32)
+        cv2.fillPoly(mask, [poly], 150, cv2.LINE_AA, shift=4)
+        mask = cv2.GaussianBlur(mask, (5, 5), 0)
+        part = frame[y1:y2, x1:x2]
+        part[:] = cv2.multiply(part, cv2.merge([255 - mask] * 3), scale=1 / 255)
 
     def draw_boxes(self, frame, boxes, slope: float = 0.0):
         """Draw upright boxes (obstacles) on the frame.
@@ -335,7 +355,8 @@ class FisheyeCamera:
         self._room_bins = (np.arctan2(left, fwd) / (2 * math.pi) * BINS).astype(np.float32)
         self._room_tan = (up / flat).astype(np.float32)
         # panels are at least 20 cm away: their feet never reach the lowest rows of the picture
-        self._room_rows = int(np.flatnonzero(self._room_tan.max(axis=1) > -cfg.height_above_ground / 0.20)[-1]) + 1
+        self._room_rows = n = int(np.flatnonzero(self._room_tan.max(axis=1) > -cfg.height_above_ground / 0.20)[-1]) + 1
+        self._small_bins, self._small_tan = (np.ascontiguousarray(a[:n:2, ::2]) for a in (self._room_bins, self._room_tan))
 
     def render_real(self, textures, origin, room, x, y, heading, yaw_rate=0.0, floor_color=(101, 110, 115)):
         """One picture of the real car's camera. textures: (track, the same track at 1/4 size)."""
@@ -362,12 +383,12 @@ class FisheyeCamera:
         n = self._room_rows
         if self.coarse_room:
             # every second pixel of the room, then enlarged: 4 times less work, and the room is not sharp anyway
-            small = np.zeros(((n + 1) // 2, (cfg.width + 1) // 2, 3), np.uint8)
-            room.render(small, *camera, heading, cfg.height_above_ground,
-                        np.ascontiguousarray(self._room_bins[:n:2, ::2]), np.ascontiguousarray(self._room_tan[:n:2, ::2]))
-            there = (small.any(axis=2)).astype(np.uint8)
+            small = frame[:n:2, ::2].copy()
+            there = room.render(small, *camera, heading, cfg.height_above_ground, self._small_bins, self._small_tan)
             size = small.shape[1] * 2, small.shape[0] * 2
-            small, there = (cv2.resize(a, size, interpolation=cv2.INTER_NEAREST)[:n, :cfg.width] for a in (small, there))
+            # smooth edges; and far things are not sharp in this camera
+            small = cv2.blur(cv2.resize(small, size, interpolation=cv2.INTER_LINEAR), (3, 3))[:n, :cfg.width]
+            there = cv2.resize(there.astype(np.uint8), size, interpolation=cv2.INTER_NEAREST)[:n, :cfg.width]
             cv2.copyTo(small, there, frame[:n])
         else:
             room.render(frame[:n], *camera, heading, cfg.height_above_ground, self._room_bins[:n], self._room_tan[:n])

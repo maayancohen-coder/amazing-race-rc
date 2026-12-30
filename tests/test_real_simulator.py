@@ -27,20 +27,42 @@ def drive(wheel, speed, seconds):
     return st, distance, turned
 
 
-def test_turning_circles_are_the_measured_ones():
-    # docs/turns.md: diameter 2.85 car lengths to the right, 4.5 to the left; the car is ~7.5 cm long
-    for wheel, lengths in ((100, 2.85), (0, 4.5)):
-        _, distance, turned = drive(wheel, 40, 10)
-        assert 2 * distance / abs(turned) == pytest.approx(lengths * 0.075, rel=0.12)
+def test_slow_turning_circles_are_the_measured_ones():
+    """12 real drives of 27 and 28.12: about 9 [1/m] at full lock on both sides, when the car is slow."""
+    for wheel in (100, 0):
+        _, distance, turned = drive(wheel, 20, 10)
+        assert 6.0 < abs(turned) / distance < 9.3
         assert (turned < 0) == (wheel == 100)                # left = counter-clockwise = positive
 
 
+def test_a_fast_car_turns_wider():
+    def curve(speed):
+        motion, st = RealCarMotion(np.random.default_rng(0), vary=False), CarState(0.0, 0.0, 0.0, speed=speed)
+        motion.command(100, 40)
+        for _ in range(8):                                   # until the wheels have turned
+            st.speed = speed
+            motion.move(st, 0.04)
+        return motion.curve
+    assert curve(0.5) < 0.75 * curve(0.05)
+
+
 def test_the_motor_is_weak_in_curves():
-    # throttle 22 on a straight: ~15 cm/s; throttle 17 (corner speed) at full lock: ~1 cm/s
-    assert 0.12 < steady_speed(22, 0) < 0.18
-    assert steady_speed(17, 8.7) < 0.02
-    assert steady_speed(28, 0) == pytest.approx(0.39, abs=0.04)       # checked on manual_20261222_003602
+    assert 0.14 < steady_speed(22, 0) < 0.20
+    assert steady_speed(22, 8.5) < 0.5 * steady_speed(22, 0)
+    assert steady_speed(28, 0) == pytest.approx(0.32, abs=0.04)
     assert steady_speed(5, 0) == 0 and steady_speed(-20, 0) < 0
+
+
+def test_the_speed_is_the_one_of_the_real_drives():
+    """The sum of all: half throttle of the class is 5 - 17 cm/s in the middle of the real drives, not 20 - 25 like before."""
+    _, distance, _ = drive(75, 30, 10)
+    assert 0.05 < distance / 10 < 0.20
+
+
+def test_both_cars_of_a_race_have_the_same_battery():
+    from amazing_race.sim.world import World
+    a, b = World("class_mat", None, 2, real=True).cars
+    assert a.car.real.battery == b.car.real.battery
 
 
 def test_camera_horizon_and_projection_agree():

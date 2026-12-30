@@ -5,7 +5,7 @@
 |---|---|---|
 | 0.1 | 2026-12-28 | First draft, after the meeting with the lecturer: the project is an installable simulator |
 | 0.2 | 2026-12-28 | Tracks have levels, hills and obstacles (FR-41 to FR-45) |
-| 0.4 | 2026-12-28 | Change of the main idea: the app is a car on the network. Everybody runs the algorithm on their own computer and connects like to the real car (section 3.0, FR-50 to FR-59). Loading a driver file stays, as a second way |
+| 0.4 | 2026-12-28 | Change of the main idea: the app is a car on the network. Everybody runs the algorithm on their own computer and connects like to the real car (section 3.0, FR-50 to FR-60). Loading a driver file stays, as a second way |
 | 0.3 | 2026-12-28 | YOLO finds obstacles too (FR-46). Race rules in detail: a car that points the wrong way is put back, penalties count in the time of a heat |
 
 Priority: **M** = must be in v1.0.0. **S** = should, only after every M works. **L** = later.
@@ -73,6 +73,7 @@ The computer that runs the app takes the place of the real car. A program that d
 | FR-57 | M | The window shall show the address to connect to, who is connected, and if video and commands arrive |
 | FR-58 | M | On the computer of a driver the app shall answer at 172.16.11.1, the address of the real car, and pass video and commands between the driver's own program and the host. The driver writes the address of the host only in the app. The computer gives the address back when the window is closed |
 | FR-59 | M | The app shall also be the other side: the user writes the address of a car, chooses a driver file and drives, with no other program. The car stands until the user presses Drive |
+| FR-60 | M | The screen of the host shall fit a projector: a large map with both cars and their trails, both cameras, who leads and by how many seconds, start lights, sounds that can be turned off, names of the drivers, and the winner. Letters grow with the window |
 
 ### 3.1 Installation and Release
 | ID | Pri | Requirement |

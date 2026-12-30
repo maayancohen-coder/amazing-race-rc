@@ -50,6 +50,8 @@ class World:
         self.time = 0.0
         self.touching = False
         if cars == 2:
+            if real:                         # a fair race: both cars have the same battery
+                self.cars[1].car.real.battery = self.cars[0].car.real.battery
             back = self.cars[1 - front]
             start = len(self.track.centerline) - int(GRID_GAP / self.track.SPACING)
             back.place(start)

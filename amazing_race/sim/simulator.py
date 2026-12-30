@@ -323,12 +323,12 @@ class Simulator:
             ox, oy, turn = (other.state.x, other.state.y, other.state.heading) if when is None else other._pose_at(when)[:3]
             if where(ox, oy)[0] < -0.1:
                 continue
-            points = car_points() @ np.array([[math.cos(turn), math.sin(turn), 0],
+            points = car_points(self.realistic) @ np.array([[math.cos(turn), math.sin(turn), 0],
                                               [-math.sin(turn), math.cos(turn), 0], [0, 0, 1]])
             wx, wy, up = points[:, 0] + ox, points[:, 1] + oy, points[:, 2].copy()
             if height:
                 up += [height(a, b) - zero for a, b in zip(wx, wy)]       # the car lies on the hill
-            things.append(CarBody(np.column_stack([*where(wx, wy), up]), other.color))
+            things.append(CarBody(np.column_stack([*where(wx, wy), up]), other.color, self.realistic))
         return things
 
     def render(self, noise: bool = True):
@@ -368,11 +368,15 @@ class Simulator:
             self._minimap = (self._color_hills(small, scale), scale)
         return self._minimap[0].copy()
 
-    def draw_on_map(self, picture, state, color):
-        """Draw a car on a map_picture()."""
+    def place_on_map(self, state) -> tuple:
+        """The pixel of a car on the last map_picture()."""
         x0, y1, ppm = self.origin
         scale = self._minimap[1]
-        cx, cy = (state.x - x0) * ppm * scale, (y1 - state.y) * ppm * scale
+        return (state.x - x0) * ppm * scale, (y1 - state.y) * ppm * scale
+
+    def draw_on_map(self, picture, state, color):
+        """Draw a car on a map_picture()."""
+        cx, cy = self.place_on_map(state)
         tip = (cx + 12 * math.cos(state.heading), cy - 12 * math.sin(state.heading))
         cv2.circle(picture, (int(cx), int(cy)), 5, color, -1)
         cv2.line(picture, (int(cx), int(cy)), (int(tip[0]), int(tip[1])), color, 2)

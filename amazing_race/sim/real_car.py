@@ -26,9 +26,17 @@ CAMERA_HEIGHT = 0.035            # [m]
 LENS = {"focal": 271.4, "k1": 0.284, "k2": -0.094, "center_x": -30.0, "center_y": 15.0,
         "pitch_down": -3.0, "yaw_left": 8.9, "forward_offset": 0.0325}
 
-# steering byte -> curvature of the rear axle's path [1/m], + = right. Straight at 0x70 (112).
-_BYTES = [1, 32, 64, 90, 112, 125, 135, 155, 165, 175, 192, 207]
-_CURVE = [-6.14, -5.40, -4.46, -2.29, 0.0, 0.86, 1.71, 4.71, 5.71, 6.86, 8.71, 9.50]
+# The motion was measured again on 2026-12-29 from 12 real drives of 27 and 28.12: how fast the picture turns (the room above the
+# road), the speed meter of the program, and the bytes that were sent. The numbers were found on one half of the drives and
+# checked on the other half: the error of the turning went down in 11 of 12 drives, on average by 28 %. Then the values
+# were moved inside what the measurement allows (error about 21 % lower instead of 28 %), so that the driver of Ex4 loses the line as
+# often as it really did: docs/real-car-motion.md.
+#
+# steering byte -> curvature of the rear axle's path at low speed [1/m], + = right. Straight at 0x70 (112).
+_BYTES = [1, 64, 90, 112, 125, 140, 160, 180, 207]
+_CURVE = [-9.17, -6.62, -2.34, 0.0, 0.32, 1.83, 4.98, 7.23, 9.21]
+# ... and at higher speed the car turns wider: curvature / (1 + UNDERSTEER * speed ^ UNDERSTEER_POWER)
+UNDERSTEER, UNDERSTEER_POWER = 1.29, 1.56
 
 
 def curvature(steer_byte: float) -> float:
@@ -37,15 +45,15 @@ def curvature(steer_byte: float) -> float:
 
 
 # speed = K * (throttle - T0 - C * |curvature|) ^ P, throttle = byte - 0x80. The motor is weak: in a tight curve the
-# scrubbing wheels take most of its force, so the same throttle that gives 10 cm/s on a straight gives 2 cm/s there.
-K, T0, C, P = 0.0001863, 8.35, 0.388, 2.571
-MEASURED_THROTTLE = 28.0         # highest throttle ever recorded; above it the line is continued straight ...
+# scrubbing wheels take most of its force, so the car is much slower there than on a straight.
+K, T0, C, P = 0.0009, 6.6, 0.7, 1.92
+MEASURED_THROTTLE = 28.0         # above it the line is continued straight ...
 TOP_SPEED = 1.2                  # ... up to this [m/s] (a guess: never measured)
-BATTERY = (1.0, 2.5)             # real speed / this curve: 1.0 - 1.6 in the runs it was measured on, 2.3 - 3.0 in
-                                 # real_20261222_223326 (src/speed_meter.py). Every simulated run gets its own.
-TAU_UP, TAU_DOWN = 0.32, 0.40    # how fast the speed follows [s]
+BATTERY = (0.9, 1.3)             # real speed / this curve: 1.1 - 1.35 in 8 of the 12 drives, 0.4 with an empty battery and 2.4 in
+                                 # the fastest drive (real_20261227_182033)
+TAU_UP, TAU_DOWN = 0.25, 0.6     # how fast the speed follows [s]: without power the car rolls on
 ACTUATION_DELAY = 0.03           # command sent -> wheels and motor start to react [s]
-SERVO_TAU = 0.05                 # how fast the front wheels turn [s]
+SERVO_TAU = 0.085                # how fast the front wheels turn [s]
 
 
 def steady_speed(throttle: float, curve: float) -> float:
@@ -145,6 +153,7 @@ class RealCarMotion:
             while self.pending and self.pending[0][0] <= 0:
                 _, self.steer_byte, self.throttle = self.pending.pop(0)
             target = curvature(self.steer_byte + self.trim)
+            target /= 1 + UNDERSTEER * abs(st.speed) ** UNDERSTEER_POWER
             self.curve += (target - self.curve) * (1 - math.exp(-h / SERVO_TAU))
             if self.vary:                     # dust, seams of the mat: the speed is never quite steady (+-10 %)
                 self.grip_noise += -self.grip_noise * h / 0.4 + 0.10 * math.sqrt(2 * h / 0.4) * self.rng.normal()
